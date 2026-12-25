@@ -99,6 +99,20 @@ Batas rugi harian dan rugi beruntun dihitung gabungan. Rugi berjalan semua posis
 
 Lima koin ini cenderung naik turun bersamaan, jadi memantau lima koin tidak berarti risikonya terbagi lima.
 
+## Peringatan kalau bot mati
+
+Telegram tidak bisa mengabari kalau Mac mati atau internetnya putus. Untuk itu, aplikasi mengirim tanda hidup setiap 5 menit ke layanan pemantau di luar Mac. Kalau tandanya berhenti, layanan itu yang mengabari Anda.
+
+1. Buat akun di https://healthchecks.io, lalu buat satu check.
+2. Atur **Period** 5 menit dan **Grace Time** 15 menit.
+3. Di halaman Integrations, pastikan email aktif, dan tambahkan Telegram kalau mau.
+4. Salin alamat ping (`https://hc-ping.com/...`) ke `HEALTHCHECK_URL` di `.env`.
+5. Jalankan `npm run autostart`, lalu cek kartunya di Pengaturan.
+
+Tanda hidup juga ditahan kalau bot aktif tetapi gagal bekerja lebih dari 5 menit. Tidak ada data bot yang dikirim; layanan itu hanya melihat alamat IP dan waktunya. Alamat ping jangan dibagikan, karena siapa pun yang memilikinya bisa mengirim tanda palsu.
+
+Peringatan juga muncul saat Mac sengaja dimatikan. Pakai tombol **Pause** di Healthchecks.io kalau tidak ingin dikabari.
+
 ## Strategi
 
 | Strategi | Beli | Jual |

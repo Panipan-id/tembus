@@ -223,6 +223,11 @@ function render() {
   $('bk-text').textContent = !bk.enabled ? 'Cadangan harian tidak aktif.'
     : `${bk.error ? `Cadangan terakhir gagal: ${bk.error}. ` : ''}${bk.last ? `Terakhir: ${when(bk.last)}` : 'Belum ada cadangan'}. Dibuat sekali sehari di folder ${bk.folder}.`;
 
+  const hb = s.heartbeat;
+  $('hb-tag').textContent = !hb.configured ? 'Belum aktif' : hb.error ? 'Gangguan' : hb.last ? 'Aktif' : 'Menyiapkan';
+  $('hb-text').textContent = !hb.configured ? 'Isi HEALTHCHECK_URL di file .env, lalu jalankan npm run autostart. Langkahnya ada di README.'
+    : `${hb.error ? `${hb.error}. ` : ''}${hb.last ? `Tanda hidup terakhir: ${when(hb.last)}.` : 'Belum ada tanda hidup yang terkirim.'}`;
+
   const locked = s.status !== 'stopped' || busy.length > 0;
   $('locked').hidden = !locked;
   if (!$('save').dataset.busy) $('save').disabled = locked;

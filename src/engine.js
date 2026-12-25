@@ -247,6 +247,7 @@ export class Engine {
       await this.exclusive(() => this.tick());
       if (this.errors >= ALERT_AFTER) this.notify('Gangguan sudah pulih, bot kembali bekerja.');
       this.errors = 0;
+      this.lastOk = Date.now();
       this.view.error = null;
     } catch (e) {
       this.errors += 1;

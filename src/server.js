@@ -8,6 +8,7 @@ import { fetchHistory, runBacktest } from './backtest.js';
 import { BinanceClient, MARKET_URL } from './binance.js';
 import { buildConfig } from './config.js';
 import { Engine } from './engine.js';
+import { Heartbeat, isHealthy } from './heartbeat.js';
 import { Telegram } from './telegram.js';
 import { Store } from './store.js';
 
@@ -29,8 +30,8 @@ const COOKIE = 'bot_session';
 const readToken = (req) => req.headers.cookie?.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 
 /** publicHost: nama HTTPS dari Tailscale, satu-satunya alamat selain localhost yang dilayani. */
-export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL), telegram = new Telegram({}), backup = null, publicHost = '' }) {
-  const snapshot = () => ({ ...engine.snapshot(), telegram: telegram.status(), backup: backup?.status() ?? { enabled: false } });
+export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL), telegram = new Telegram({}), backup = null, heartbeat = null, publicHost = '' }) {
+  const snapshot = () => ({ ...engine.snapshot(), telegram: telegram.status(), backup: backup?.status() ?? { enabled: false }, heartbeat: heartbeat?.status() ?? { configured: false } });
   let backtesting = false;
   const actions = {
     config: (b) => engine.configure(b),
@@ -129,8 +130,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const engine = new Engine({ store: new Store(dir), notify: (text) => telegram.notify(`Tembus ${text}`) });
+  const heartbeat = new Heartbeat({ healthy: () => isHealthy({ status: engine.state.status, startedAt: engine.state.startedAt, lastOk: engine.lastOk }) });
   const backup = new DailyBackup({ dataDir: dir, target: backupDir(), notify: (text) => telegram.notify(`Tembus ${text}`) });
-  const app = createApp({ engine, auth: new Auth(dir), telegram, backup, publicHost });
+  const app = createApp({ engine, auth: new Auth(dir), telegram, backup, heartbeat, publicHost });
   app.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} sudah dipakai. Mungkin bot sudah berjalan, termasuk lewat nyala otomatis. Cek http://localhost:${port}` : e.message);
     process.exit(1);
@@ -140,5 +142,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`Dashboard: http://localhost:${port}`);
     engine.restore();
     backup.start();
+    heartbeat.start();
   });
 }
