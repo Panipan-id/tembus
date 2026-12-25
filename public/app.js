@@ -93,9 +93,10 @@ async function act(button, fn) {
 const NS = 'http://www.w3.org/2000/svg';
 const drawn = new Map();
 const resizer = new ResizeObserver((entries) => { for (const { target } of entries) lineChart(target, ...drawn.get(target)); });
-function lineChart(box, points, format, emptyText) {
+/** levels: garis datar berlabel { name, v, cls }. */
+function lineChart(box, points, format, emptyText, levels = []) {
   const isNew = !drawn.has(box);
-  drawn.set(box, [points, format, emptyText]);
+  drawn.set(box, [points, format, emptyText, levels]);
   if (isNew) resizer.observe(box);
   if (box.matches(':hover') && box.querySelector('.tip:not([hidden])')) return; // jangan ganggu saat pengguna membaca nilai
   if (points.length < 2) { box.replaceChildren(el('p', { className: 'muted', textContent: emptyText })); return; }
@@ -108,18 +109,28 @@ function lineChart(box, points, format, emptyText) {
     if (text) n.textContent = text;
     return n;
   };
-  let lo = Math.min(...points.map((p) => p.v)), hi = Math.max(...points.map((p) => p.v));
+  const all = [...points, ...levels].map((p) => p.v);
+  let lo = Math.min(...all), hi = Math.max(...all);
   if (lo === hi) { const pad = Math.abs(lo) * 0.01 || 1; lo -= pad; hi += pad; }
   const t0 = points[0].t, t1 = points.at(-1).t;
   const x = (t) => m.l + ((t - t0) / (t1 - t0)) * (w - m.l - m.r);
   const y = (v) => m.t + ((hi - v) / (hi - lo)) * (h - m.t - m.b);
   const label = t1 - t0 > 60 * 86_400_000 ? dateText : when;
-  const svg = s('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': `Grafik garis dari ${format(points[0].v)} ke ${format(points.at(-1).v)}` });
+  const svg = s('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': `Grafik garis dari ${format(points[0].v)} ke ${format(points.at(-1).v)}${levels.map((l) => `, ${l.name} ${format(l.v)}`).join('')}` });
   for (const v of [hi, (hi + lo) / 2, lo]) {
     svg.append(s('line', { class: 'grid', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: w - m.r + 8, y: y(v) + 4 }, format(v)));
   }
   svg.append(s('text', { x: m.l, y: h - 5 }, label(t0)), s('text', { x: w - m.r, y: h - 5, 'text-anchor': 'end' }, label(t1)));
   svg.append(s('path', { class: 'line', d: points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('') }));
+  // Label di atas garisnya, atau di bawah kalau tempatnya terpakai.
+  let free = m.t + 12;
+  for (const l of [...levels].sort((a, b) => b.v - a.v)) {
+    svg.append(s('line', { class: `level ${l.cls}`, x1: m.l, x2: w - m.r, y1: y(l.v), y2: y(l.v) }));
+    const above = y(l.v) - 5;
+    const at = above >= free ? above : Math.max(free, y(l.v) + 13);
+    svg.append(s('text', { class: 'level-name', x: m.l + 2, y: at }, `${l.name} ${format(l.v)}`));
+    free = at + 14;
+  }
   const cross = s('line', { class: 'cross', y1: m.t, y2: h - m.b, visibility: 'hidden' });
   const dot = s('circle', { class: 'dot', r: 5, visibility: 'hidden' });
   svg.append(cross, dot);
@@ -189,7 +200,8 @@ function render() {
   $('config').hidden = !$('panic').hidden;
   set('start', false); set('stop', false); set('panic', false);
   $('price-title').textContent = coin.price ? `Harga ${coin.symbol}: ${priceText(coin.price)}` : `Harga ${coin.symbol}`;
-  lineChart($('price-chart'), coin.candles, priceText, 'Grafik muncul setelah bot dijalankan.');
+  const live = coin.candles.length && coin.price ? [...coin.candles, { t: Date.now(), v: coin.price }] : coin.candles;
+  lineChart($('price-chart'), live, priceText, 'Grafik muncul setelah bot dijalankan.', chartLevels(coin));
 
   list($('position'), p ? [
     ['Jumlah', String(Number(p.qty.toFixed(8)))], ['Harga masuk', priceText(p.price)], ['Nominal', money(`${num(p.cost)} USDT`)],
@@ -238,6 +250,15 @@ function render() {
   if (!dirty) fillForm(c);
 }
 
+function chartLevels({ position: p, signal: g }) {
+  if (!p) return g ? [{ name: 'Batas beli', v: g.buy, cls: 'up' }] : [];
+  return [
+    { name: 'Harga masuk', v: p.price, cls: '' }, { name: 'Stop', v: p.stop, cls: 'down' },
+    ...(p.takeProfit ? [{ name: 'Take profit', v: p.takeProfit, cls: 'up' }] : []),
+    // Di bawah stop, sinyal jual tidak akan pernah sempat dipakai.
+    ...(g && g.sell > p.stop ? [{ name: 'Sinyal jual', v: g.sell, cls: 'warn' }] : []),
+  ];
+}
 const clockAt = (t) => new Date(t + tzOffset * 60_000).toISOString().slice(11, 16).replace(':', '.');
 function checkRow(s) {
   if (!s.nextCheck) return [];
