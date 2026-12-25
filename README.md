@@ -87,7 +87,18 @@ Jangan memakai `tailscale funnel`, karena itu membuka dashboard ke seluruh inter
 4. Buka Pengaturan, tekan **Cari chat ID**, lalu salin baris milik Anda ke `.env` dan jalankan ulang lagi.
 5. Tekan **Kirim pesan tes**.
 
-Yang dikirim: bot mulai dan berhenti, beli, jual, kunci risiko, gangguan lebih dari sekitar 1,5 menit, dan ringkasan setiap ganti hari. Bot tidak menerima perintah dari Telegram.
+Yang dikirim: bot mulai dan berhenti, beli, jual, kunci risiko, gangguan lebih dari sekitar 1,5 menit, dan ringkasan setiap ganti hari.
+
+### Kendali lewat chat
+
+Kirim `/menu` ke bot Anda. Tombolnya: **Status**, **Mulai bot**, **Hentikan**, dan **Tutup semua posisi**.
+
+- Hanya akun di `TELEGRAM_CHAT_ID` lewat chat pribadi yang dilayani. Orang lain tidak dibalas.
+- **Tutup semua posisi** meminta konfirmasi yang berlaku 60 detik.
+- Perintah yang lebih tua dari 2 menit diabaikan, misalnya yang dikirim saat komputer mati.
+- Pengaturan tidak bisa diubah lewat chat.
+
+Siapa pun yang bisa membuka Telegram Anda, atau memegang token bot, bisa mengganggu bot. Pasang kunci layar dan verifikasi dua langkah di Telegram. Untuk mematikan kendali tanpa mematikan notifikasi, isi `TELEGRAM_CONTROL=off` di `.env`.
 
 Kalau komputer mati atau internetnya putus, notifikasi juga tidak bisa terkirim. Tidak adanya ringkasan harian adalah tanda bot tidak berjalan.
 

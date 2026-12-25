@@ -215,6 +215,9 @@ function render() {
     : tg.configured ? 'Mengirim kabar beli, jual, kunci risiko, gangguan, dan ringkasan harian.'
       : tg.hasToken ? `${tg.badChatId ? 'Chat ID di file .env bukan angka. ' : 'Token sudah ada. '} Kirim pesan apa saja ke bot Anda di Telegram, lalu tekan Cari chat ID.`
         : 'Buat bot lewat @BotFather di Telegram, isi TELEGRAM_BOT_TOKEN di file .env, lalu jalankan ulang aplikasi.';
+  const rc = s.remote;
+  $('tg-remote').textContent = !tg.configured ? '' : !rc.enabled ? 'Kendali lewat chat: mati.' : rc.error ? `Kendali lewat chat terganggu: ${rc.error}.`
+    : rc.connected ? 'Kendali lewat chat: aktif. Kirim /menu ke bot Anda untuk memunculkan tombolnya.' : 'Kendali lewat chat: menyambungkan.';
   $('tg-find').hidden = !tg.hasToken || tg.configured;
   $('tg-test').hidden = !tg.configured;
 

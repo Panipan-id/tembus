@@ -2,12 +2,12 @@ const API = 'https://api.telegram.org';
 const MAX_QUEUE = 50;
 
 /** Memanggil Bot API. Pesan error tidak pernah memuat URL karena token ada di dalamnya. */
-async function call(fetchFn, token, method, params) {
+async function call(fetchFn, token, method, params, timeoutMs = 10_000) {
   let res, body;
   try {
     res = await fetchFn(`${API}/bot${token}/${method}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params), signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify(params), signal: AbortSignal.timeout(timeoutMs),
     });
     body = await res.json();
   } catch {
@@ -16,7 +16,7 @@ async function call(fetchFn, token, method, params) {
   if (body.ok) return body.result;
   const hint = {
     401: 'Token bot Telegram salah', 404: 'Token bot Telegram salah',
-    403: 'Bot diblokir atau belum Anda sapa di Telegram',
+    403: 'Bot diblokir atau belum Anda sapa di Telegram', 409: 'Token bot ini sedang dipakai program lain',
   }[res.status] ?? (/chat not found/i.test(body.description) ? 'Chat ID salah, atau bot belum Anda sapa di Telegram' : `Telegram: ${body.description ?? `HTTP ${res.status}`}`);
   throw Object.assign(new Error(hint), {
     retry: res.status === 429 || res.status >= 500,
@@ -62,11 +62,14 @@ export class Telegram {
     }
   }
 
-  async send(text) {
+  call(method, params, timeoutMs) { return call(this.fetchFn, this.token, method, params, timeoutMs); }
+
+  /** extra: misalnya tombol. */
+  async send(text, extra = {}) {
     if (this.badChatId) throw new Error('TELEGRAM_CHAT_ID harus berupa angka');
     if (!this.configured) throw new Error('TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum diisi di file .env');
     try {
-      await call(this.fetchFn, this.token, 'sendMessage', { chat_id: this.chatId, text });
+      await call(this.fetchFn, this.token, 'sendMessage', { chat_id: this.chatId, text, ...extra });
       this.error = null;
     } catch (e) {
       this.error = e.message;
