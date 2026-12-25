@@ -1,0 +1,432 @@
+const $ = (id) => document.getElementById(id);
+const form = $('form');
+let state = null;
+let dirty = false;
+let picked = null; // koin yang dipilih di dashboard
+let tzOffset = 420;
+
+const num = (v, d = 2) => (v == null ? '-' : v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const priceText = (v) => num(v, v >= 1000 ? 2 : v >= 1 ? 4 : 8);
+const signed = (v) => (v == null ? '-' : `${v >= 0 ? '+' : ''}${num(v)}`);
+let hidden = localStorage.getItem('hideMoney') === '1';
+const money = (text) => (hidden ? '••••••' : text);
+const tone = (v) => (v == null || v === 0 ? '' : v > 0 ? 'good' : 'bad');
+const dateText = (t) => new Date(t + tzOffset * 60_000).toLocaleDateString('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const when = (t) => new Date(t + tzOffset * 60_000).toLocaleString('id-ID', { timeZone: 'UTC', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids);
+  return n;
+}
+
+async function api(name, body) {
+  const res = await fetch(`/api/${name}`, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 401 && 'setup' in data) showAuth(data);
+    throw Object.assign(new Error(data.error), { status: res.status });
+  }
+  return data;
+}
+
+// ---------- Masuk ----------
+let authMode = null;
+function showAuth({ setup, local }) {
+  const mode = setup ? (local ? 'setup' : 'wait') : 'login';
+  if (authMode === mode) return; // jangan hapus isian saat pengecekan berkala
+  authMode = mode;
+  state = null;
+  document.body.classList.add('locked');
+  $('auth').hidden = false;
+  $('auth-title').textContent = mode === 'login' ? 'Masuk' : 'Buat password';
+  $('auth-text').textContent = { login: 'Masukkan password dashboard Anda.', setup: 'Password ini melindungi dashboard bot Anda. Minimal 10 karakter.', wait: 'Buat password pertama dari komputer tempat bot berjalan, lalu muat ulang halaman ini.' }[mode];
+  $('auth-form').hidden = mode === 'wait';
+  $('auth-again-row').hidden = mode !== 'setup';
+  $('auth-again').required = mode === 'setup';
+  $('auth-pass').autocomplete = mode === 'setup' ? 'new-password' : 'current-password';
+  $('auth-go').textContent = mode === 'setup' ? 'Simpan dan masuk' : 'Masuk';
+  $('auth-forgot').hidden = mode !== 'login';
+  $('auth-error').textContent = '';
+  $('auth-form').reset();
+  $('auth-pass').focus();
+}
+$('auth-form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('auth-error').textContent = '';
+  if (authMode === 'setup' && $('auth-pass').value !== $('auth-again').value) { $('auth-error').textContent = 'Kedua password tidak sama'; return; }
+  $('auth-go').disabled = true;
+  try {
+    await api(authMode, { password: $('auth-pass').value });
+    $('auth-form').reset();
+    state = await api('state');
+    authMode = null;
+    $('auth').hidden = true;
+    document.body.classList.remove('locked');
+    render();
+    showAlert();
+  } catch (err) { $('auth-error').textContent = err.message; } finally { $('auth-go').disabled = false; }
+};
+
+let actionError = null;
+function showAlert(offline) {
+  const msg = offline ?? actionError ?? state?.error;
+  $('alert').hidden = !msg;
+  if ($('alert').textContent !== (msg ?? '')) $('alert').textContent = msg ?? '';
+}
+
+/** Menjalankan aksi tombol, menampilkan error, dan mencegah klik ganda. */
+async function act(button, fn) {
+  button.disabled = true;
+  button.dataset.busy = '1';
+  actionError = null;
+  try { await fn(); } catch (e) { actionError = e.message; } finally {
+    delete button.dataset.busy;
+    button.disabled = false;
+    if (state) render();
+    showAlert();
+    if (actionError) $('alert').scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// ---------- Grafik garis ----------
+const NS = 'http://www.w3.org/2000/svg';
+const drawn = new Map();
+const resizer = new ResizeObserver((entries) => { for (const { target } of entries) lineChart(target, ...drawn.get(target)); });
+function lineChart(box, points, format, emptyText) {
+  const isNew = !drawn.has(box);
+  drawn.set(box, [points, format, emptyText]);
+  if (isNew) resizer.observe(box);
+  if (box.matches(':hover') && box.querySelector('.tip:not([hidden])')) return; // jangan ganggu saat pengguna membaca nilai
+  if (points.length < 2) { box.replaceChildren(el('p', { className: 'muted', textContent: emptyText })); return; }
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w) return;
+  const m = { l: 6, r: 78, t: 10, b: 22 };
+  const s = (tag, attrs, text) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text) n.textContent = text;
+    return n;
+  };
+  let lo = Math.min(...points.map((p) => p.v)), hi = Math.max(...points.map((p) => p.v));
+  if (lo === hi) { const pad = Math.abs(lo) * 0.01 || 1; lo -= pad; hi += pad; }
+  const t0 = points[0].t, t1 = points.at(-1).t;
+  const x = (t) => m.l + ((t - t0) / (t1 - t0)) * (w - m.l - m.r);
+  const y = (v) => m.t + ((hi - v) / (hi - lo)) * (h - m.t - m.b);
+  const label = t1 - t0 > 60 * 86_400_000 ? dateText : when;
+  const svg = s('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': `Grafik garis dari ${format(points[0].v)} ke ${format(points.at(-1).v)}` });
+  for (const v of [hi, (hi + lo) / 2, lo]) {
+    svg.append(s('line', { class: 'grid', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: w - m.r + 8, y: y(v) + 4 }, format(v)));
+  }
+  svg.append(s('text', { x: m.l, y: h - 5 }, label(t0)), s('text', { x: w - m.r, y: h - 5, 'text-anchor': 'end' }, label(t1)));
+  svg.append(s('path', { class: 'line', d: points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('') }));
+  const cross = s('line', { class: 'cross', y1: m.t, y2: h - m.b, visibility: 'hidden' });
+  const dot = s('circle', { class: 'dot', r: 5, visibility: 'hidden' });
+  svg.append(cross, dot);
+  const tip = el('div', { className: 'tip', hidden: true });
+  box.replaceChildren(svg, tip);
+  box.onpointermove = (e) => {
+    const px = e.clientX - box.getBoundingClientRect().left;
+    const p = points.reduce((a, b) => (Math.abs(x(b.t) - px) < Math.abs(x(a.t) - px) ? b : a));
+    for (const [k, v] of [['x1', x(p.t)], ['x2', x(p.t)], ['visibility', 'visible']]) cross.setAttribute(k, v);
+    for (const [k, v] of [['cx', x(p.t)], ['cy', y(p.v)], ['visibility', 'visible']]) dot.setAttribute(k, v);
+    tip.textContent = `${label(p.t)}: ${format(p.v)}`;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(Math.max(0, x(p.t) + 10), w - tip.offsetWidth)}px`;
+  };
+  box.onpointerleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); };
+}
+
+// ---------- Tampilan ----------
+const tiles = (box, rows) => box.replaceChildren(...rows.map(([label, value, cls = '']) => el('div', { className: 'tile' }, el('span', { className: 'muted', textContent: label }), el('b', { className: cls, textContent: value }))));
+const list = (box, rows) => box.replaceChildren(...rows.flatMap(([k, v, cls = '']) => [el('dt', { textContent: k }), el('dd', { className: cls, textContent: v })]));
+
+function tradeTable(box, trades, empty) {
+  if (!trades.length) { box.replaceChildren(el('p', { className: 'muted', textContent: empty })); return; }
+  const head = ['Keluar', 'Pasangan', 'Masuk di', 'Keluar di', 'Modal', 'Step', 'Hasil (USDT)', 'Alasan keluar'];
+  const rows = trades.map((t) => el('tr', {}, ...[when(t.exitTime), t.symbol, priceText(t.entryPrice), priceText(t.exitPrice), num(t.cost), String(t.step), signed(t.pnl), t.exitReason]
+    .map((v, i) => el('td', { textContent: v, className: i === 6 ? tone(t.pnl) : '' }))));
+  box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { textContent: h })))), el('tbody', {}, ...rows)));
+}
+
+function render() {
+  const s = state, c = s.config;
+  const open = s.coins.filter((x) => x.position);
+  const busy = s.coins.filter((x) => x.position || x.pending);
+  const coin = s.coins.find((x) => x.symbol === picked) ?? busy[0] ?? s.coins[0];
+  const p = coin.position;
+  tzOffset = c.tzOffsetMin;
+  const strategy = c.strategy[0].toUpperCase() + c.strategy.slice(1);
+  const mode = c.mode === 'paper' ? 'Simulasi' : 'Testnet';
+  const active = s.status !== 'stopped';
+  const pnl = s.risk.dayPnl;
+  $('profit-card').className = `card profit ${pnl < 0 ? 'down' : 'up'}`;
+  $('mode-tag').textContent = mode;
+  $('profit').textContent = money(signed(pnl));
+  $('status').textContent = { running: 'Berjalan', draining: 'Menunggu keluar', stopped: 'Berhenti' }[s.status];
+  $('server').textContent = !active ? 'Siaga' : s.error ? 'Gangguan' : 'Terhubung';
+  $('target').textContent = c.dailyProfitTarget ? `Target: ${num(c.dailyProfitTarget)} USDT` : 'Target profit: mati';
+
+  $('run-tag').textContent = active ? 'Aktif' : 'Tidak aktif';
+  $('note').textContent = active ? s.note || 'Menyiapkan bot' : 'Tekan Mulai bot untuk menjalankan';
+  $('since').textContent = s.startedAt ? `Mulai pada ${when(s.startedAt)}` : '';
+
+  $('bid-card').className = `card bid ${p ? 'open' : ''}`;
+  $('bid-tag').textContent = `${open.length} dari ${s.coins.length} terbuka`;
+  renderCoins(s.coins, coin);
+  $('bid-symbol').textContent = `${coin.symbol}, candle ${c.interval}`;
+  $('bid-tags').replaceChildren(...['Auto', `K${p ? p.step : s.risk.step}`, ...(p ? ['Beli'] : []), mode, strategy].map((t) => el('span', { className: 'tag', textContent: t })));
+
+  const total = s.today.wins + s.today.losses;
+  $('wins').textContent = s.today.wins;
+  $('losses').textContent = s.today.losses;
+  $('rate').textContent = total ? `${num((s.today.wins / total) * 100, 0)}%` : '-';
+
+  const set = (id, off) => { if (!$(id).dataset.busy) $(id).disabled = off; };
+  $('start').hidden = s.status === 'running';
+  $('stop').hidden = s.status !== 'running';
+  $('panic').hidden = !busy.length;
+  $('config').hidden = !$('panic').hidden;
+  set('start', false); set('stop', false); set('panic', false);
+  $('price-title').textContent = coin.price ? `Harga ${coin.symbol}: ${priceText(coin.price)}` : `Harga ${coin.symbol}`;
+  lineChart($('price-chart'), coin.candles, priceText, 'Grafik muncul setelah bot dijalankan.');
+
+  list($('position'), p ? [
+    ['Jumlah', String(Number(p.qty.toFixed(8)))], ['Harga masuk', priceText(p.price)], ['Nominal', money(`${num(p.cost)} USDT`)],
+    ['Hasil berjalan', money(`${signed(p.pnl)} USDT`), tone(p.pnl)], ['Take profit', p.takeProfit ? priceText(p.takeProfit) : 'Mati'], ['Stop', priceText(p.stop)],
+    ['Stop di Binance', p.guard === 'paper' ? 'Hanya di Testnet' : p.guard ? `Terpasang di ${priceText(p.guard)}` : 'Belum terpasang', p.guard ? '' : 'bad'], ['Alasan masuk', p.reason],
+  ] : [['Status', coin.pending ? 'Order sedang dicek' : 'Tidak ada posisi']]);
+  $('forget').hidden = !((p || coin.pending) && s.status !== 'running' && s.error);
+  $('forget').textContent = `Hapus catatan posisi ${coin.symbol}`;
+  $('forget').dataset.symbol = coin.symbol;
+  list($('risk'), [
+    ['Saldo USDT', money(num(s.balance))], ['Total semua hari', money(`${signed(s.totalPnl)} USDT`), tone(s.totalPnl)],
+    ['Hasil berjalan semua posisi', open.length ? money(`${signed(s.floating)} USDT`) : '-', open.length ? tone(s.floating) : ''],
+    ['Sisa batas rugi gabungan', `${num(Math.max(0, c.maxDailyLoss + s.risk.dayPnl + Math.min(0, s.floating)))} USDT`], ['Rugi beruntun', `${s.risk.lossStreak} dari ${c.maxLossStreak}`],
+    ['Nominal berikutnya', `${num(s.nextSize)} USDT`], ['Kompensasi', c.compEnabled ? `Step ${s.risk.step} dari ${c.compMaxStep}` : 'Mati'],
+    ['Entry', s.risk.lock ? `Dikunci: ${s.risk.lock.reason}` : 'Terbuka', s.risk.lock ? 'bad' : ''],
+  ]);
+  $('logs').replaceChildren(...(s.logs.length ? s.logs.map((l) => el('li', {}, el('time', { textContent: when(l.t) }), el('span', { textContent: l.msg, className: l.level === 'info' ? '' : 'bad' }))) : [el('li', { className: 'muted', textContent: 'Belum ada aktivitas.' })]));
+  tradeTable($('trades'), s.trades, 'Belum ada trade di mode ini.');
+
+  const tg = s.telegram;
+  $('tg-tag').textContent = tg.error ? 'Gangguan' : tg.configured ? 'Aktif' : 'Belum aktif';
+  $('tg-text').textContent = tg.error ? `Pengiriman terakhir gagal: ${tg.error}`
+    : tg.configured ? 'Mengirim kabar beli, jual, kunci risiko, gangguan, dan ringkasan harian.'
+      : tg.hasToken ? `${tg.badChatId ? 'Chat ID di file .env bukan angka. ' : 'Token sudah ada. '} Kirim pesan apa saja ke bot Anda di Telegram, lalu tekan Cari chat ID.`
+        : 'Buat bot lewat @BotFather di Telegram, isi TELEGRAM_BOT_TOKEN di file .env, lalu jalankan ulang aplikasi.';
+  $('tg-find').hidden = !tg.hasToken || tg.configured;
+  $('tg-test').hidden = !tg.configured;
+
+  const bk = s.backup;
+  $('bk-tag').textContent = !bk.enabled ? 'Mati' : bk.error ? 'Gangguan' : 'Aktif';
+  $('bk-text').textContent = !bk.enabled ? 'Cadangan harian tidak aktif.'
+    : `${bk.error ? `Cadangan terakhir gagal: ${bk.error}. ` : ''}${bk.last ? `Terakhir: ${when(bk.last)}` : 'Belum ada cadangan'}. Dibuat sekali sehari di folder ${bk.folder}.`;
+
+  const locked = s.status !== 'stopped' || busy.length > 0;
+  $('locked').hidden = !locked;
+  if (!$('save').dataset.busy) $('save').disabled = locked;
+  if (!dirty) fillForm(c);
+}
+
+/** Baris dibuat sekali lalu diisi ulang, supaya fokus dan ketukan tidak hilang setiap 2 detik. */
+function renderCoins(coins, chosen) {
+  const box = $('coins');
+  const key = coins.map((x) => x.symbol).join();
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.replaceChildren(...coins.map((x) => {
+      const row = el('button', { type: 'button' }, el('b', { textContent: x.symbol }), el('b'), el('span', { className: 'muted' }), el('span', { className: 'muted' }));
+      row.onclick = () => { picked = x.symbol; render(); };
+      return row;
+    }));
+  }
+  coins.forEach((x, i) => {
+    const row = box.children[i];
+    const [, result, price, status] = row.children;
+    row.setAttribute('aria-pressed', String(x === chosen));
+    result.textContent = x.position ? money(`${signed(x.position.pnl)} USDT`) : '';
+    result.className = tone(x.position?.pnl);
+    price.textContent = x.price ? priceText(x.price) : 'Harga belum dimuat';
+    status.textContent = x.pending ? 'Mengirim order' : x.position ? 'Terbuka' : 'Kosong';
+  });
+}
+
+function fillForm(c) {
+  for (const f of form.elements) {
+    if (!f.name) continue;
+    if (f.type === 'checkbox') f.checked = c[f.name];
+    else if (f !== document.activeElement) f.value = f.name === 'symbols' ? c.symbols.join(', ') : c[f.name];
+  }
+  toggleFields();
+}
+const HINTS = {
+  breakout: 'Untung di data 2022-2024, sekitar impas di data uji 2025-2026. Belum terbukti menguntungkan.',
+  momentum: 'Hasil berubah-ubah. EMA pendek (9/21) rugi di data uji 2025-2026.',
+  bounce: 'Total hasil semua variannya rugi di data 2022-2024.',
+  fast: 'Rugi besar di semua uji karena terlalu sering trading.',
+  signal: 'Hasil sepenuhnya bergantung pada jadwal Anda.',
+};
+function toggleFields() {
+  for (const n of form.querySelectorAll('[data-for]')) n.hidden = !n.dataset.for.split(' ').includes(form.elements.strategy.value);
+  $('strategy-hint').textContent = HINTS[form.elements.strategy.value] ?? '';
+  const count = form.elements.symbols.value.split(/[\s,]+/).filter(Boolean).length;
+  $('exposure').textContent = `Kalau semua ${count} koin terbuka bersamaan: ${num(count * Number(form.elements.orderUsdt.value))} USDT${form.elements.compEnabled.checked ? ', sebelum kompensasi' : ''}.`;
+  for (const n of form.querySelectorAll('[data-comp]')) n.hidden = !form.elements.compEnabled.checked;
+}
+const readForm = () => Object.fromEntries([...form.elements].filter((f) => f.name).map((f) => [f.name, f.type === 'checkbox' ? f.checked : f.value]));
+
+// ---------- Kejadian ----------
+for (const tab of document.querySelectorAll('[role=tab]')) {
+  tab.onclick = () => {
+    actionError = null;
+    showAlert();
+    for (const t of document.querySelectorAll('[role=tab]')) t.setAttribute('aria-selected', String(t === tab));
+    document.body.dataset.tab = tab.dataset.tab;
+    scrollTo(0, 0);
+    for (const s of document.querySelectorAll('[data-page]')) s.hidden = s.dataset.page !== tab.dataset.tab;
+    if (state) render();
+  };
+}
+form.oninput = () => { dirty = true; toggleFields(); };
+form.onsubmit = (e) => {
+  e.preventDefault();
+  act($('save'), async () => {
+    state = await api('config', readForm());
+    dirty = false;
+    $('save').textContent = 'Tersimpan';
+    setTimeout(() => { $('save').textContent = 'Simpan pengaturan'; }, 2000);
+  });
+};
+for (const id of ['start', 'stop', 'reset-risk']) {
+  $(id).onclick = () => act($(id), async () => {
+    if (id === 'start' && dirty) throw new Error('Ada pengaturan yang belum disimpan');
+    state = await api(id, {});
+  });
+}
+$('panic').onclick = () => {
+  const n = state?.coins.filter((x) => x.position).length;
+  if (n && !confirm(`Jual semua posisi (${n} koin) sekarang di harga pasar dan hentikan bot?`)) return;
+  act($('panic'), async () => { state = await api('panic', {}); });
+};
+$('forget').onclick = () => {
+  const symbol = $('forget').dataset.symbol;
+  if (!confirm(`Bot akan melupakan posisi ${symbol} TANPA menjual asetnya. Lanjutkan?`)) return;
+  act($('forget'), async () => { state = await api('forget', { symbol }); });
+};
+$('bt-form').onsubmit = (e) => {
+  e.preventDefault();
+  act($('bt-run'), async () => {
+    $('bt-run').textContent = 'Menghitung...';
+    try {
+      const config = readForm();
+      const r = await api('backtest', { config, days: Number($('days').value) });
+      $('bt-result').hidden = false;
+      $('bt-summary').textContent = `${r.coins.map((x) => x.symbol).join(', ')}, candle ${config.interval}, strategi ${config.strategy}, ${dateText(r.from)} sampai ${dateText(r.to)}. Hasil masa lalu tidak menjamin hasil berikutnya.`
+        + (r.locks ? ` Entry sempat dikunci ${r.locks} kali; kunci rugi beruntun dianggap Anda buka di hari berikutnya.` : '');
+      tiles($('bt-tiles'), [
+        ['Hasil bersih (USDT)', signed(r.pnl), tone(r.pnl)], ['Beli lalu diamkan (USDT)', signed(r.holdPnl), tone(r.holdPnl)],
+        ['Jumlah trade', String(r.trades)], ['Persentase menang', r.winRate == null ? '-' : `${num(r.winRate, 1)}%`],
+        ['Penurunan terdalam (USDT)', num(r.maxDrawdown)], ['Total fee (USDT)', num(r.fees)], ['Profit factor', num(r.profitFactor)],
+      ]);
+      lineChart($('bt-chart'), r.equity, (v) => num(v), 'Data tidak cukup.');
+      const summary = (head, rows, name) => el('table', {}, el('thead', {}, el('tr', {}, ...[head, 'Trade', 'Menang', 'Hasil (USDT)'].map((h) => el('th', { textContent: h })))),
+        el('tbody', {}, ...rows.map((y) => el('tr', {}, el('td', { textContent: y[name] }), el('td', { textContent: y.trades }), el('td', { textContent: y.trades ? `${num((y.wins / y.trades) * 100, 0)}%` : '-' }), el('td', { textContent: signed(y.pnl), className: tone(y.pnl) })))));
+      $('bt-coins').replaceChildren(summary('Koin', r.coins, 'symbol'));
+      $('bt-years').replaceChildren(summary('Tahun', r.years, 'year'));
+      tradeTable($('bt-trades'), r.lastTrades, 'Tidak ada trade di rentang ini.');
+    } finally { $('bt-run').textContent = 'Jalankan backtest'; }
+  });
+};
+
+$('tg-test').onclick = () => act($('tg-test'), async () => {
+  state = await api('telegram-test', {});
+  $('tg-test').textContent = 'Terkirim, cek Telegram';
+  setTimeout(() => { $('tg-test').textContent = 'Kirim pesan tes'; }, 3000);
+});
+$('tg-find').onclick = () => act($('tg-find'), async () => {
+  const { chats } = await api('telegram-chats', {});
+  const items = chats.length ? chats.map((c) => `${c.name}${c.username ? ` (@${c.username})` : ''}: TELEGRAM_CHAT_ID=${c.id}`) : ['Belum ada pesan masuk. Kirim pesan ke bot Anda dulu, lalu coba lagi.'];
+  $('tg-chats').replaceChildren(...items.map((t) => el('li', { textContent: t })), ...(chats.length ? [el('li', { className: 'muted', textContent: 'Salin baris milik Anda ke file .env, lalu jalankan ulang aplikasi. Pastikan itu akun Anda sendiri.' })] : []));
+});
+$('logout').onclick = () => act($('logout'), async () => {
+  await api('logout', {});
+  await api('state').catch(() => {}); // memunculkan layar masuk
+});
+$('pass-form').onsubmit = (e) => {
+  e.preventDefault();
+  act($('pass-save'), async () => {
+    if ($('pass-new').value !== $('pass-again').value) throw new Error('Kedua password baru tidak sama');
+    await api('password', { current: $('pass-now').value, next: $('pass-new').value });
+    $('pass-form').reset();
+    $('pass-save').textContent = 'Password sudah diganti';
+    setTimeout(() => { $('pass-save').textContent = 'Ganti password'; }, 3000);
+  });
+};
+$('config').onclick = () => document.querySelector('[data-tab=settings]').click();
+$('eye').onclick = () => {
+  hidden = !hidden;
+  localStorage.setItem('hideMoney', hidden ? '1' : '0');
+  $('eye').setAttribute('aria-pressed', String(hidden));
+  if (state) render();
+};
+$('eye').setAttribute('aria-pressed', String(hidden));
+
+const setTheme = (name) => { document.documentElement.dataset.theme = name; localStorage.setItem('tema', name); };
+$('theme').value = localStorage.getItem('tema') ?? 'tembus';
+setTheme($('theme').value || 'tembus');
+$('theme').onchange = () => setTheme($('theme').value);
+
+$('edit-target').onclick = () => {
+  if (!state) return;
+  $('target-now').textContent = `Profit hari ini: ${signed(state.risk.dayPnl)} USDT`;
+  $('target-value').value = state.config.dailyProfitTarget;
+  $('target-error').textContent = '';
+  $('target-dialog').showModal();
+};
+$('target-cancel').onclick = () => $('target-dialog').close();
+$('target-form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('target-save').disabled = true;
+  try {
+    state = await api('profit-target', { value: $('target-value').value });
+    if (dirty) form.elements.dailyProfitTarget.value = state.config.dailyProfitTarget;
+    $('target-dialog').close();
+    render();
+  } catch (err) { $('target-error').textContent = err.message; } finally { $('target-save').disabled = false; }
+};
+
+/** Jam dan durasi berdetak tiap detik, terpisah dari pengambilan data. */
+function tickClock() {
+  const local = new Date(Date.now() + tzOffset * 60_000);
+  const h = local.getUTCHours();
+  $('greeting').textContent = `Selamat ${h < 4 || h >= 18 ? 'malam' : h < 11 ? 'pagi' : h < 15 ? 'siang' : 'sore'}`;
+  $('subtitle').textContent = local.toLocaleDateString('id-ID', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+  $('clock').textContent = local.toISOString().slice(11, 19);
+  const sec = state?.startedAt ? Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000)) : 0;
+  $('duration').textContent = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
+}
+setInterval(tickClock, 1000);
+tickClock();
+document.body.dataset.tab = 'dashboard';
+
+async function poll() {
+  let offline;
+  try {
+    const next = await api('state');
+    if (!authMode) {
+      state = next;
+      document.body.classList.remove('locked');
+      render();
+    }
+  } catch (e) {
+    if (!e.status) {
+      offline = 'Dashboard tidak terhubung ke bot. Pastikan "npm start" masih berjalan.';
+      if (!authMode) document.body.classList.remove('locked');
+    }
+  }
+  if (offline) $('server').textContent = 'Terputus';
+  showAlert(offline);
+  setTimeout(poll, 2000);
+}
+poll();

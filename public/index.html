@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a111f">
+<title>Tembus</title>
+<link rel="icon" href="/brand/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Tembus">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="locked">
+<div id="auth" class="card" hidden>
+  <img class="brand" src="/brand/logo.png" width="640" height="496" alt="Tembus">
+  <h1 id="auth-title"></h1>
+  <p id="auth-text" class="muted"></p>
+  <form id="auth-form">
+    <label>Password<input id="auth-pass" type="password" required maxlength="200"></label>
+    <label id="auth-again-row">Ulangi password<input id="auth-again" type="password" maxlength="200" autocomplete="new-password"></label>
+    <p id="auth-error" class="bad" role="alert"></p>
+    <button class="primary" id="auth-go"></button>
+  </form>
+  <p id="auth-forgot" class="muted">Lupa password? Jalankan <code>npm run reset-password</code> di komputer tempat bot berjalan. Bot dan riwayat tidak terpengaruh.</p>
+</div>
+<header>
+  <img class="logo" src="/brand/icon.svg" width="44" height="44" alt="Tembus">
+  <div>
+    <h1 id="greeting">Tembus</h1>
+    <p id="subtitle" class="muted"></p>
+  </div>
+</header>
+
+<nav role="tablist" aria-label="Halaman">
+  <button role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l8-8 8 8M6 10v10h12V10"/></svg>Dashboard</button>
+  <button role="tab" data-tab="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M4 12a8 8 0 1 0 3-6M4 4v4h4"/></svg>Riwayat</button>
+  <button role="tab" data-tab="backtest" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16M8 16l4-5 3 2 5-7"/></svg>Backtest</button>
+  <button role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></svg>Pengaturan</button>
+</nav>
+
+<div id="alert" class="alert" role="alert" hidden></div>
+
+<main>
+  <section data-page="dashboard" class="dash">
+    <div class="card profit" id="profit-card">
+      <div class="row">
+        <span class="label">Profit hari ini</span>
+        <span class="row"><span class="tag" id="mode-tag"></span>
+        <button id="eye" class="icon" aria-pressed="false" aria-label="Sembunyikan nominal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+      </div>
+      <p class="big"><span id="profit"></span> <small>USDT</small></p>
+      <div class="pair">
+        <div><span class="muted">Status</span><b id="status"></b></div>
+        <div><span class="muted">Server</span><b id="server"></b></div>
+      </div>
+      <div class="row target"><span id="target" class="muted"></span><button id="edit-target">Ubah target</button></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2>Runtime</h2><span class="tag" id="run-tag"></span></div>
+      <p id="note" class="muted"></p>
+      <div class="pair boxes">
+        <div><span class="muted">Jam sekarang</span><b id="clock"></b></div>
+        <div><span class="muted">Durasi berjalan</span><b id="duration"></b></div>
+      </div>
+      <p id="since" class="muted"></p>
+    </div>
+
+    <div class="card bid" id="bid-card">
+      <div class="row"><h2>Posisi berjalan</h2><span class="tag" id="bid-tag"></span></div>
+      <div id="coins" class="coins"></div>
+      <p id="bid-symbol" class="label"></p>
+      <div class="tags" id="bid-tags"></div>
+      <dl id="position"></dl>
+      <button id="forget" hidden>Hapus catatan posisi</button>
+    </div>
+
+    <div class="card">
+      <h2>Performa hari ini</h2>
+      <div class="pair boxes three">
+        <div><span class="muted">Menang</span><b id="wins" class="good"></b></div>
+        <div><span class="muted">Kalah</span><b id="losses" class="bad"></b></div>
+        <div><span class="muted">Rasio menang</span><b id="rate"></b></div>
+      </div>
+      <dl id="risk"></dl>
+      <button id="reset-risk">Reset step dan rugi beruntun</button>
+    </div>
+
+    <div class="card full">
+      <h2 id="price-title">Harga</h2>
+      <div id="price-chart" class="chart"></div>
+    </div>
+    <div class="card full">
+      <h2>Aktivitas</h2>
+      <ul id="logs"></ul>
+    </div>
+    <div class="actions">
+      <button id="config">Konfigurasi</button>
+      <button id="start" class="primary">Mulai bot</button>
+      <button id="stop" class="stop">Hentikan</button>
+      <button id="panic" class="danger">Tutup semua posisi</button>
+    </div>
+  </section>
+
+  <section data-page="settings" hidden>
+    <div class="card"><label>Warna tampilan<select id="theme"><option value="tembus">Tembus</option><option value="blue">Biru malam</option><option value="green">Hijau</option><option value="violet">Ungu</option><option value="graphite">Grafit</option></select></label></div>
+    <div class="card">
+      <div class="row"><h2>Akun</h2><button id="logout">Keluar</button></div>
+      <details><summary>Ganti password</summary>
+        <form id="pass-form" class="fields">
+          <label>Password sekarang<input id="pass-now" type="password" autocomplete="current-password" required maxlength="200"></label>
+          <label>Password baru (minimal 10 karakter)<input id="pass-new" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+          <label>Ulangi password baru<input id="pass-again" type="password" autocomplete="new-password" required maxlength="200"></label>
+          <button class="primary" id="pass-save">Ganti password</button>
+        </form>
+        <p class="muted">Perangkat lain akan otomatis dikeluarkan.</p>
+      </details>
+    </div>
+    <div class="card">
+      <div class="row"><h2>Notifikasi Telegram</h2><span class="tag" id="tg-tag"></span></div>
+      <p id="tg-text" class="muted"></p>
+      <ul id="tg-chats"></ul>
+      <button id="tg-find" hidden>Cari chat ID</button>
+      <button id="tg-test" hidden>Kirim pesan tes</button>
+    </div>
+    <div class="card">
+      <div class="row"><h2>Cadangan data</h2><span class="tag" id="bk-tag"></span></div>
+      <p id="bk-text" class="muted"></p>
+    </div>
+    <p id="locked" class="alert" hidden>Hentikan bot dan tutup posisi dulu untuk mengubah pengaturan.</p>
+    <form id="form">
+      <fieldset><legend>Dasar</legend><div class="fields">
+        <label>Mode<select name="mode"><option value="paper">Simulasi (tanpa API key)</option><option value="testnet">Binance Testnet</option></select></label>
+        <label class="wide">Pasangan (1 sampai 5, pisahkan dengan koma)<input name="symbols" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <label>Timeframe<select name="interval"><option>1m</option><option>3m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option></select></label>
+        <label>Zona waktu<select name="tzOffsetMin"><option value="420">WIB</option><option value="480">WITA</option><option value="540">WIT</option></select></label>
+      </div></fieldset>
+
+      <fieldset><legend>Strategi</legend><div class="fields">
+        <label>Strategi<select name="strategy">
+          <option value="breakout">Breakout: tembus harga tertinggi</option>
+          <option value="fast">Fast: ikut arah candle terakhir</option>
+          <option value="bounce">Bounce: pantulan stochastic</option>
+          <option value="momentum">Momentum: ikut tren</option>
+          <option value="signal">Signal: jadwal sendiri</option>
+        </select></label>
+        <p id="strategy-hint" class="muted wide"></p>
+        <label data-for="breakout">Beli saat menembus tertinggi (candle)<input name="breakoutEntry" type="number" step="1"></label>
+        <label data-for="breakout">Jual saat menembus terendah (candle)<input name="breakoutExit" type="number" step="1"></label>
+        <label data-for="breakout momentum bounce fast">Filter tren EMA (0 = mati)<input name="trendPeriod" type="number" step="1"></label>
+        <label data-for="bounce">Periode stochastic<input name="stochPeriod" type="number" step="1"></label>
+        <label data-for="bounce">Jenuh jual<input name="oversold" type="number" step="any"></label>
+        <label data-for="bounce">Jenuh beli<input name="overbought" type="number" step="any"></label>
+        <label data-for="momentum">EMA cepat<input name="emaFast" type="number" step="1"></label>
+        <label data-for="momentum">EMA lambat<input name="emaSlow" type="number" step="1"></label>
+        <label data-for="momentum">Periode dorongan (candle)<input name="rocPeriod" type="number" step="1"></label>
+        <label data-for="momentum">Dorongan minimum (%)<input name="minRoc" type="number" step="any"></label>
+        <label data-for="signal" class="wide">Jadwal harian, satu per baris<textarea name="schedule" rows="4" placeholder="09:30 BUY&#10;14:00 SELL"></textarea></label>
+      </div></fieldset>
+
+      <fieldset><legend>Manajemen risiko</legend>
+        <p class="muted">Nominal berlaku per koin. Batas rugi harian dan rugi beruntun dihitung gabungan semua koin.</p>
+        <p id="exposure" class="muted"></p><div class="fields">
+        <label>Nominal per entry (USDT)<input name="orderUsdt" type="number" step="any"></label>
+        <label>Take profit (%, 0 = mati)<input name="takeProfitPct" type="number" step="any"></label>
+        <label>Stop loss (%)<input name="stopLossPct" type="number" step="any"></label>
+        <label>Trailing stop (%, 0 = mati)<input name="trailingPct" type="number" step="any"></label>
+        <label>Batas rugi harian (USDT)<input name="maxDailyLoss" type="number" step="any"></label>
+        <label>Target profit harian (0 = mati)<input name="dailyProfitTarget" type="number" step="any"></label>
+        <label>Kunci setelah rugi beruntun<input name="maxLossStreak" type="number" step="1"></label>
+        <label>Jeda antar entry (candle)<input name="cooldownCandles" type="number" step="1"></label>
+        <label>Maksimal tahan posisi (candle, 0 = mati)<input name="maxHoldCandles" type="number" step="1"></label>
+      </div></fieldset>
+
+      <fieldset><legend>Kompensasi</legend>
+        <label class="check"><input name="compEnabled" type="checkbox"> Naikkan nominal setelah rugi</label>
+        <p class="muted">Berisiko tinggi: rugi beruntun akan membesar dengan cepat. Sebaiknya tetap mati.</p>
+        <div class="fields">
+          <label data-comp>Pengali per step<input name="compMultiplier" type="number" step="any"></label>
+          <label data-comp>Step maksimal<input name="compMaxStep" type="number" step="1"></label>
+          <label>Nominal maksimal per entry (USDT)<input name="maxOrderUsdt" type="number" step="any"></label>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Asumsi biaya untuk simulasi dan backtest</legend><div class="fields">
+        <label>Fee per transaksi (%)<input name="feePct" type="number" step="any"></label>
+        <label>Slippage (%)<input name="slippagePct" type="number" step="any"></label>
+      </div></fieldset>
+      <button class="primary" id="save">Simpan pengaturan</button>
+    </form>
+  </section>
+
+  <section data-page="backtest" hidden>
+    <div class="card">
+      <h2>Uji strategi dengan data historis</h2>
+      <p class="muted">Memakai isi halaman Pengaturan, termasuk yang belum disimpan. Semua koin berbagi modal awal 1.000 USDT.</p>
+      <form id="bt-form" class="controls">
+        <label>Rentang (hari)<input id="days" type="number" min="1" max="2000" step="1" value="1800" required></label>
+        <button class="primary" id="bt-run">Jalankan backtest</button>
+      </form>
+    </div>
+    <div id="bt-result" hidden>
+      <p id="bt-summary"></p>
+      <div class="tiles" id="bt-tiles"></div>
+      <div class="card"><h2>Nilai akun (USDT)</h2><div id="bt-chart" class="chart"></div></div>
+      <div class="card"><h2>Hasil per koin</h2><div class="scroll" id="bt-coins"></div></div>
+      <div class="card"><h2>Hasil per tahun</h2><div class="scroll" id="bt-years"></div></div>
+      <div class="card"><h2>50 trade terakhir</h2><div class="scroll" id="bt-trades"></div></div>
+    </div>
+  </section>
+
+  <section data-page="history" hidden>
+    <div class="card"><h2>100 trade terakhir</h2><div class="scroll" id="trades"></div></div>
+  </section>
+</main>
+
+<dialog id="target-dialog">
+  <form id="target-form">
+    <h2>Ubah target profit harian</h2>
+    <p class="muted" id="target-now"></p>
+    <label>Target baru (USDT, 0 = mati)<input id="target-value" type="number" min="0" step="any" required></label>
+    <p class="bad" id="target-error" role="alert"></p>
+    <div class="row"><button type="button" id="target-cancel">Batal</button><button class="primary" id="target-save">Simpan</button></div>
+  </form>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
