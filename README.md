@@ -120,6 +120,10 @@ Lima koin ini cenderung naik turun bersamaan, jadi memantau lima koin tidak bera
 
 Untuk strategi Breakout, dashboard dan tombol **Status** di Telegram menampilkan berapa persen lagi harga harus naik. Batasnya adalah harga tertinggi 40 candle atau garis tren, mana yang lebih tinggi. Bot membeli hanya kalau candle **tutup** di atas batas itu; menyentuh sebentar tidak cukup. Batasnya bergeser setiap candle baru.
 
+## Ekspor ke Excel
+
+Tombol **Unduh Excel** ada di halaman Riwayat. Lembar **Trade** berisi semua trade, dan lembar **Ringkasan** berisi hasil per koin. Untuk Testnet, yang tidak memungut fee, ada kolom perkiraan fee dan hasil setelah fee dengan persentase fee dari Pengaturan.
+
 ## Peringatan kalau bot mati
 
 Telegram tidak bisa mengabari kalau Mac mati atau internetnya putus. Untuk itu, aplikasi mengirim tanda hidup setiap 5 menit ke layanan pemantau di luar Mac. Kalau tandanya berhenti, layanan itu yang mengabari Anda.

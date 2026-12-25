@@ -387,6 +387,16 @@ $('bt-form').onsubmit = (e) => {
   });
 };
 
+$('export').onclick = () => act($('export'), async () => {
+  const res = await fetch('/api/export');
+  if (!res.ok) throw new Error((await res.json()).error);
+  const url = URL.createObjectURL(await res.blob());
+  const link = el('a', { href: url, download: res.headers.get('Content-Disposition').match(/"(.+)"/)[1] });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+});
 $('tg-test').onclick = () => act($('tg-test'), async () => {
   state = await api('telegram-test', {});
   $('tg-test').textContent = 'Terkirim, cek Telegram';

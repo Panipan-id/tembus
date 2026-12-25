@@ -8,6 +8,7 @@ import { fetchHistory, runBacktest } from './backtest.js';
 import { BinanceClient, MARKET_URL } from './binance.js';
 import { buildConfig } from './config.js';
 import { Engine } from './engine.js';
+import { tradesXlsx } from './export.js';
 import { Heartbeat, isHealthy } from './heartbeat.js';
 import { Remote } from './remote.js';
 import { Telegram } from './telegram.js';
@@ -59,7 +60,7 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
     const send = (status, body, type = 'application/json', headers = {}) => {
       res.writeHead(status, {
         ...headers,
-        'Content-Type': type === 'image/png' ? type : `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Type': /png|spreadsheet/.test(type) ? type : `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
       });
       res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -108,6 +109,11 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
         return session(await auth.change(b.current, b.next), SESSION_MS / 1000);
       }
       if (req.method === 'GET' && pathname === '/api/state') return send(200, snapshot());
+      if (req.method === 'GET' && pathname === '/api/export') {
+        const cfg = engine.state.config;
+        const day = new Date(Date.now() + cfg.tzOffsetMin * 60_000).toISOString().slice(0, 10);
+        return send(200, tradesXlsx(engine.store.trades(), cfg), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', { 'Content-Disposition': `attachment; filename="tembus-riwayat-${day}.xlsx"` });
+      }
       const name = pathname.replace('/api/', '');
       if (req.method === 'POST' && pathname.startsWith('/api/') && Object.hasOwn(actions, name)) {
         const result = await actions[name](await readJson(req));
