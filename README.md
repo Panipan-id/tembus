@@ -89,9 +89,15 @@ Jangan memakai `tailscale funnel`, karena itu membuka dashboard ke seluruh inter
 
 Yang dikirim: bot mulai dan berhenti, beli, jual, kunci risiko, gangguan lebih dari sekitar 1,5 menit, dan ringkasan setiap ganti hari.
 
+### Laporan mingguan
+
+Dikirim setiap Senin pukul 07.00 untuk Senin sampai Minggu sebelumnya, atau begitu aplikasi menyala lagi kalau komputer sedang mati. Tombol **Laporan** menampilkan minggu yang sedang berjalan.
+
+Isinya hasil, daftar trade, dan pembanding: trade yang seharusnya terjadi menurut backtest dengan pengaturan sekarang. Testnet tidak memungut fee, jadi laporan juga menampilkan perkiraan setelah fee. Kalau bot berhenti dan tidak ada trade selama seminggu, laporan tidak dikirim.
+
 ### Kendali lewat chat
 
-Kirim `/menu` ke bot Anda. Tombolnya: **Status**, **Mulai bot**, **Hentikan**, dan **Tutup semua posisi**.
+Kirim `/menu` ke bot Anda. Tombolnya: **Status**, **Laporan**, **Mulai bot**, **Hentikan**, dan **Tutup semua posisi**.
 
 - Hanya akun di `TELEGRAM_CHAT_ID` lewat chat pribadi yang dilayani. Orang lain tidak dibalas.
 - **Tutup semua posisi** meminta konfirmasi yang berlaku 60 detik.

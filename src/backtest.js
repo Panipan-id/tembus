@@ -3,7 +3,7 @@ import { entryBlock, exitLevels, floatingPnl, newRisk, orderSize, recordTrade, r
 import { WINDOW, candleSignal, dueSignal, parseSchedule } from './strategies.js';
 
 export const MAX_CANDLES = 45_000; // per koin
-const MAX_TOTAL = 120_000;
+export const MAX_TOTAL = 120_000;
 
 export async function fetchHistory(client, cfg, days, now = Date.now()) {
   const ms = INTERVALS[cfg.interval];
@@ -29,7 +29,7 @@ export async function fetchHistory(client, cfg, days, now = Date.now()) {
  * Asumsi: sinyal dari candle yang tutup dieksekusi di harga buka berikutnya, dan kalau
  * stop loss serta take profit tersentuh di candle yang sama, stop loss dianggap duluan.
  */
-export async function runBacktest(history, cfg, capital = 1000) {
+export async function runBacktest(history, cfg, capital = 1000, keepTrades = 50) {
   const ms = INTERVALS[cfg.interval];
   const schedule = parseSchedule(cfg.schedule);
   const fee = cfg.feePct / 100;
@@ -136,6 +136,6 @@ export async function runBacktest(history, cfg, capital = 1000) {
     equity: equity.filter((_, i) => i % every === 0 || i === equity.length - 1),
     coins: perCoin,
     years: [...new Set(trades.map(yearOf))].map((year) => ({ year, ...sum(trades.filter((x) => yearOf(x) === year)) })),
-    lastTrades: trades.slice(-50).reverse(),
+    lastTrades: trades.slice(-keepTrades).reverse(),
   };
 }

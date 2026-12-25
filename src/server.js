@@ -12,6 +12,7 @@ import { Heartbeat, isHealthy } from './heartbeat.js';
 import { Remote } from './remote.js';
 import { Telegram } from './telegram.js';
 import { Store } from './store.js';
+import { WeeklyReport } from './weekly.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/manifest.webmanifest': 'manifest.webmanifest',
@@ -131,7 +132,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const engine = new Engine({ store: new Store(dir), notify: (text) => telegram.notify(`Tembus ${text}`) });
-  const remote = new Remote({ telegram, engine, enabled: process.env.TELEGRAM_CONTROL?.trim().toLowerCase() !== 'off' });
+  const weekly = new WeeklyReport({ engine, telegram, market: new BinanceClient(MARKET_URL) });
+  const remote = new Remote({ telegram, engine, weekly, enabled: process.env.TELEGRAM_CONTROL?.trim().toLowerCase() !== 'off' });
   const heartbeat = new Heartbeat({ healthy: () => isHealthy({ status: engine.state.status, startedAt: engine.state.startedAt, lastOk: engine.lastOk }) });
   const backup = new DailyBackup({ dataDir: dir, target: backupDir(), notify: (text) => telegram.notify(`Tembus ${text}`) });
   const app = createApp({ engine, auth: new Auth(dir), telegram, backup, heartbeat, remote, publicHost });
@@ -145,5 +147,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     engine.restore().finally(() => remote.start()); // perintah menunggu posisi lama dipulihkan
     backup.start();
     heartbeat.start();
+    weekly.start();
   });
 }

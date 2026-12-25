@@ -5,7 +5,7 @@ const CONFIRM_MS = 60_000;
 const POLL_S = 25;
 const MENU = {
   reply_markup: {
-    keyboard: [[{ text: 'Status' }], [{ text: 'Mulai bot' }, { text: 'Hentikan' }], [{ text: 'Tutup semua posisi' }]],
+    keyboard: [[{ text: 'Status' }, { text: 'Laporan' }], [{ text: 'Mulai bot' }, { text: 'Hentikan' }], [{ text: 'Tutup semua posisi' }]],
     resize_keyboard: true, is_persistent: true,
   },
 };
@@ -42,8 +42,8 @@ export function statusText(s) {
  * jadi pengirim dan chat dicek dua-duanya. Pengirim lain tidak dibalas sama sekali.
  */
 export class Remote {
-  constructor({ telegram, engine, enabled = true, retryMs = 5000 }) {
-    Object.assign(this, { telegram, engine, retryMs, error: null, confirm: null, connected: false });
+  constructor({ telegram, engine, weekly = null, enabled = true, retryMs = 5000 }) {
+    Object.assign(this, { telegram, engine, weekly, retryMs, error: null, confirm: null, connected: false });
     this.enabled = Boolean(enabled && telegram.configured && !telegram.chatId.startsWith('-'));
   }
   status() { return { enabled: this.enabled, connected: this.connected, error: this.error }; }
@@ -102,6 +102,9 @@ export class Remote {
     switch (text.trim().toLowerCase()) {
       case 'status': case '/status':
         return this.reply(statusText(engine.snapshot()));
+      case 'laporan': case '/laporan':
+        if (!this.weekly) return this.reply('Laporan tidak tersedia.');
+        return this.reply(await this.weekly.current());
       // Untuk mulai dan berhenti, engine sendiri yang mengirim kabar kalau berhasil.
       case 'mulai bot':
         if (status === 'running') return this.reply('Bot sudah berjalan.');
