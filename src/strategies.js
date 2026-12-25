@@ -14,6 +14,18 @@ export function candleSignal(candles, p) {
   return close.at(-1) > ema(close, p.trendPeriod).at(-1) ? signal : none;
 }
 
+/**
+ * Batas harga tutup candle BERIKUTNYA supaya sinyal muncul: beli di atas `buy`, jual di bawah `sell`.
+ * Hanya untuk breakout, karena strategi lain tidak punya satu batas harga yang pasti.
+ */
+export function signalLevels(candles, p) {
+  if (p.strategy !== 'breakout' || candles.length < Math.max(p.breakoutEntry, p.breakoutExit, p.trendPeriod - 1)) return null;
+  const high = Math.max(...candles.slice(-p.breakoutEntry).map((c) => c.high));
+  // Harga tutup baru di atas EMA barunya persis saat ia di atas EMA sebelumnya. Satu candle tertua akan keluar dari jendela.
+  const trend = p.trendPeriod ? ema(candles.slice(-(WINDOW - 1)).map((c) => c.close), p.trendPeriod).at(-1) : 0;
+  return { buy: Math.max(high, trend), byTrend: trend > high, sell: Math.min(...candles.slice(-p.breakoutExit).map((c) => c.low)) };
+}
+
 /** Setiap strategi menerima candle yang SUDAH tutup dan mengembalikan buy, sell, atau null. */
 export const strategies = {
   fast(candles) {

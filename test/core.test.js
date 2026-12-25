@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildConfig, DEFAULTS as SHIPPED } from '../src/config.js';
-import { WINDOW, candleSignal, dueSignal, parseSchedule, strategies } from '../src/strategies.js';
+import { WINDOW, candleSignal, signalLevels, dueSignal, parseSchedule, strategies } from '../src/strategies.js';
 import { entryBlock, exitLevels, newRisk, orderSize, recordTrade, rollDay } from '../src/risk.js';
 import { floorStep, qtyString } from '../src/binance.js';
 import { runBacktest } from '../src/backtest.js';
@@ -160,4 +160,26 @@ test('rugi posisi lain memakan batas harian, untungnya tidak menambah', () => {
   assert.equal(at(-9.5), 99);
   assert.equal(at(50), 98);
   assert.ok(entryBlock(newRisk(), DEFAULTS, -9.99));
+});
+
+test('jarak sinyal cocok dengan keputusan strategi di sekitar batasnya', () => {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let trendCases = 0, highCases = 0;
+  for (const trendPeriod of [0, 50, 200]) for (const length of [WINDOW, WINDOW, 220]) for (let run = 0; run < 30; run++) {
+    const p = { ...DEFAULTS, strategy: 'breakout', breakoutEntry: 40, breakoutExit: 20, trendPeriod };
+    let v = 100;
+    const drift = (rnd() - 0.6) * 0.8;
+    const candles = Array.from({ length }, () => { const open = v; v = Math.max(5, v + drift + (rnd() - 0.5) * 2); return { open, close: v, high: Math.max(open, v) + rnd(), low: Math.min(open, v) - rnd() }; });
+    const lv = signalLevels(candles, p);
+    const next = (close) => candleSignal([...candles, { open: v, close, high: Math.max(v, close), low: Math.min(v, close) }].slice(-WINDOW), p).action;
+    assert.equal(next(lv.buy * 1.0001), 'buy');
+    assert.notEqual(next(lv.buy * 0.9999), 'buy');
+    assert.equal(next(lv.sell * 0.9999), 'sell');
+    assert.notEqual(next(lv.sell * 1.0001), 'sell');
+    if (lv.byTrend) trendCases += 1; else highCases += 1;
+  }
+  assert.ok(trendCases > 5 && highCases > 5, `${trendCases} ${highCases}`); // kedua penahan benar-benar teruji
+  assert.equal(signalLevels([], { ...DEFAULTS, strategy: 'breakout' }), null);
+  assert.equal(signalLevels([], { ...DEFAULTS, strategy: 'fast' }), null);
 });

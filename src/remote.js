@@ -12,6 +12,7 @@ const MENU = {
 
 const num = (v, d = 2) => (v == null ? '-' : v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const signed = (v) => (v == null ? '-' : `${v >= 0 ? '+' : ''}${num(v)}`);
+const clock = (t, tz) => new Date(t + tz * 60_000).toISOString().slice(11, 16).replace(':', '.');
 const price = (v) => num(v, v >= 1000 ? 2 : 4);
 
 export function statusText(s) {
@@ -28,6 +29,10 @@ export function statusText(s) {
   ];
   if (!open.length) lines.push('Tidak ada posisi terbuka');
   for (const { symbol, price: now, position: p } of open) lines.push(`${symbol}: ${signed(p.pnl)} USDT`, `  masuk ${price(p.price)}, sekarang ${price(now)}, stop ${price(p.stop)}`);
+  const waiting = s.status === 'running' ? s.coins.filter((c) => !c.position && !c.pending && c.signal) : [];
+  if (waiting.length) lines.push('', 'Jarak ke sinyal beli:');
+  for (const { symbol, signal: g } of waiting) lines.push(`${symbol}: ${g.buyPct >= 0 ? `perlu naik ${num(g.buyPct)}%` : 'sudah di atas batas, menunggu candle tutup'}`);
+  if (s.nextCheck) lines.push(`Dicek lagi pukul ${clock(s.nextCheck, s.config.tzOffsetMin)}`);
   for (const c of s.coins) if (c.pending) lines.push(`${c.symbol}: order sedang dicek`);
   return lines.join('\n');
 }

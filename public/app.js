@@ -195,7 +195,8 @@ function render() {
     ['Jumlah', String(Number(p.qty.toFixed(8)))], ['Harga masuk', priceText(p.price)], ['Nominal', money(`${num(p.cost)} USDT`)],
     ['Hasil berjalan', money(`${signed(p.pnl)} USDT`), tone(p.pnl)], ['Take profit', p.takeProfit ? priceText(p.takeProfit) : 'Mati'], ['Stop', priceText(p.stop)],
     ['Stop di Binance', p.guard === 'paper' ? 'Hanya di Testnet' : p.guard ? `Terpasang di ${priceText(p.guard)}` : 'Belum terpasang', p.guard ? '' : 'bad'], ['Alasan masuk', p.reason],
-  ] : [['Status', coin.pending ? 'Order sedang dicek' : 'Tidak ada posisi']]);
+    ...(coin.signal ? [['Sinyal jual', `Tutup di bawah ${priceText(coin.signal.sell)}`]] : []), ...checkRow(s),
+  ] : [['Status', coin.pending ? 'Order sedang dicek' : 'Tidak ada posisi'], ...signalRows(s, coin), ...checkRow(s)]);
   $('forget').hidden = !((p || coin.pending) && s.status !== 'running' && s.error);
   $('forget').textContent = `Hapus catatan posisi ${coin.symbol}`;
   $('forget').dataset.symbol = coin.symbol;
@@ -237,6 +238,24 @@ function render() {
   if (!dirty) fillForm(c);
 }
 
+const clockAt = (t) => new Date(t + tzOffset * 60_000).toISOString().slice(11, 16).replace(':', '.');
+function checkRow(s) {
+  if (!s.nextCheck) return [];
+  const min = Math.ceil((s.nextCheck - Date.now()) / 60_000);
+  const left = min <= 0 ? 'sebentar lagi' : `${min >= 60 ? `${Math.floor(min / 60)} jam ` : ''}${min % 60} menit lagi`;
+  return [['Pengecekan berikutnya', `${clockAt(s.nextCheck)} (${left})`]];
+}
+function signalRows(s, { signal: g }) {
+  if (s.status === 'stopped') return [['Sinyal beli', 'Muncul setelah bot dijalankan']];
+  if (!g) return s.config.strategy === 'breakout' ? [] : [['Sinyal beli', 'Jarak hanya tersedia untuk Breakout']];
+  return [
+    ['Sinyal beli', `Tutup di atas ${priceText(g.buy)}`],
+    ['Jarak', g.buyPct >= 0 ? `Perlu naik ${num(g.buyPct)}%` : 'Sudah di atas batas, menunggu candle tutup', g.buyPct < 0 ? 'good' : ''],
+    ['Penahan', g.byTrend ? 'Harga masih di bawah garis tren' : `Harga tertinggi ${s.config.breakoutEntry} candle`],
+    ...(s.entryBlock ? [['Entry', s.entryBlock, 'bad']] : g.cooldownUntil ? [['Entry', `Jeda sampai ${when(g.cooldownUntil)}`]] : []),
+  ];
+}
+
 /** Baris dibuat sekali lalu diisi ulang, supaya fokus dan ketukan tidak hilang setiap 2 detik. */
 function renderCoins(coins, chosen) {
   const box = $('coins');
@@ -256,7 +275,7 @@ function renderCoins(coins, chosen) {
     result.textContent = x.position ? money(`${signed(x.position.pnl)} USDT`) : '';
     result.className = tone(x.position?.pnl);
     price.textContent = x.price ? priceText(x.price) : 'Harga belum dimuat';
-    status.textContent = x.pending ? 'Mengirim order' : x.position ? 'Terbuka' : 'Kosong';
+    status.textContent = x.pending ? 'Mengirim order' : x.position ? 'Terbuka' : !x.signal ? 'Kosong' : x.signal.buyPct >= 0 ? `Perlu naik ${num(x.signal.buyPct)}%` : 'Menunggu candle tutup';
   });
 }
 

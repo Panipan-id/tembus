@@ -3,7 +3,7 @@ import { DEFAULTS, INTERVALS, buildConfig } from './config.js';
 import { floorStep } from './binance.js';
 import { PaperBroker, TestnetBroker } from './brokers.js';
 import { entryBlock, exitLevels, floatingPnl, newRisk, orderSize, recordTrade, rollDay } from './risk.js';
-import { WINDOW, candleSignal, dueSignal, parseSchedule } from './strategies.js';
+import { WINDOW, candleSignal, dueSignal, parseSchedule, signalLevels } from './strategies.js';
 
 export const PAPER_START = 1000;
 const TICK_MS = 3000;
@@ -369,6 +369,7 @@ export class Engine {
       const fresh = isNew && now - candles.at(-1).closeTime < Math.min(ms / 2, MAX_SIGNAL_DELAY_MS);
       live.lastCandle = latest;
       live.candles = candles.slice(-96).map((c) => ({ t: c.closeTime, v: c.close }));
+      live.levels = signalLevels(candles, cfg);
       if (isNew && cfg.strategy !== 'signal') {
         signal = candleSignal(candles, cfg);
         if (signal.action === 'buy' && !fresh) signal = { action: null, reason: '' };
@@ -575,12 +576,22 @@ export class Engine {
           guard: cfg.mode === 'paper' ? 'paper' : slot.guard?.live ? slot.guard.stopPrice : null,
         };
       }
-      return { symbol: slot.symbol, price: live?.price ?? null, candles: live?.candles ?? [], pending: Boolean(slot.pending), position };
+      let signal = null;
+      if (live?.levels && live.price) {
+        const { buy, sell, byTrend } = live.levels;
+        const away = (level) => (level / live.price - 1) * 100;
+        signal = { buy, byTrend, buyPct: away(buy), sell, sellPct: away(sell), cooldownUntil: slot.cooldownUntil > Date.now() ? slot.cooldownUntil : null };
+      }
+      return { symbol: slot.symbol, signal, price: live?.price ?? null, candles: live?.candles ?? [], pending: Boolean(slot.pending), position };
     });
     const nextSize = orderSize(s.risk, cfg);
+    // Candle yang sedang berjalan tutup satu candle setelah candle terakhir yang sudah tutup.
+    const closes = this.slots.map((x) => this.live[x.symbol]?.lastCandle).filter((t) => t != null).map((t) => t + 2 * INTERVALS[cfg.interval]);
+    const nextCheck = s.status !== 'stopped' && cfg.strategy !== 'signal' && closes.length ? Math.min(...closes) : null;
     return {
       status: s.status, config: cfg, coins, risk,
       startedAt: s.startedAt, today: { wins: todayWins, losses: today.length - todayWins },
+      nextCheck, entryBlock: s.status === 'running' ? entryBlock(risk, cfg, this.floating()) : 'Bot tidak mencari entry baru',
       nextSize, floating: this.floating(), ...this.view,
       balance: this.view.balance ?? (cfg.mode === 'paper' ? s.paperCash : null),
       totalPnl: trades.reduce((a, t) => a + t.pnl, 0),

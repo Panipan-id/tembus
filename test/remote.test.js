@@ -100,3 +100,10 @@ test('status menyebut gangguan dan kunci risiko', () => {
   const t = statusText({ status: 'running', config: { mode: 'paper' }, coins: [], risk: { dayPnl: -10, lock: { reason: 'Batas rugi harian' } }, error: 'putus', totalPnl: 0, tradeCount: 0, balance: 5 });
   assert.match(t, /GANGGUAN: putus\nEntry dikunci: Batas rugi harian/);
 });
+
+test('status menampilkan jarak hanya saat bot mencari entry', () => {
+  const base = { config: { mode: 'paper', tzOffsetMin: 420 }, risk: { dayPnl: 0, lock: null }, error: null, totalPnl: 0, tradeCount: 0, balance: 5, nextCheck: Date.UTC(2026, 0, 1, 16),
+    coins: [{ symbol: 'A', signal: { buyPct: 2.345 } }, { symbol: 'B', signal: { buyPct: -1 } }] };
+  assert.match(statusText({ ...base, status: 'running' }), /A: perlu naik 2,3[45]%\nB: sudah di atas batas.*\nDicek lagi pukul 23\.00/);
+  assert.doesNotMatch(statusText({ ...base, status: 'draining' }), /perlu naik/);
+});

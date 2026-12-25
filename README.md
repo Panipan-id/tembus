@@ -110,6 +110,10 @@ Batas rugi harian dan rugi beruntun dihitung gabungan. Rugi berjalan semua posis
 
 Lima koin ini cenderung naik turun bersamaan, jadi memantau lima koin tidak berarti risikonya terbagi lima.
 
+## Jarak ke sinyal beli
+
+Untuk strategi Breakout, dashboard dan tombol **Status** di Telegram menampilkan berapa persen lagi harga harus naik. Batasnya adalah harga tertinggi 40 candle atau garis tren, mana yang lebih tinggi. Bot membeli hanya kalau candle **tutup** di atas batas itu; menyentuh sebentar tidak cukup. Batasnya bergeser setiap candle baru.
+
 ## Peringatan kalau bot mati
 
 Telegram tidak bisa mengabari kalau Mac mati atau internetnya putus. Untuk itu, aplikasi mengirim tanda hidup setiap 5 menit ke layanan pemantau di luar Mac. Kalau tandanya berhenti, layanan itu yang mengabari Anda.
