@@ -10,6 +10,7 @@ import { buildConfig } from './config.js';
 import { Engine } from './engine.js';
 import { tradesXlsx } from './export.js';
 import { Heartbeat, isHealthy } from './heartbeat.js';
+import { LiveFeed } from './live.js';
 import { Remote } from './remote.js';
 import { Telegram } from './telegram.js';
 import { Store } from './store.js';
@@ -29,13 +30,17 @@ async function readJson(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
+const LIVE_CHECK_MS = 15_000;
+const LIVE_MAX = 20; // layar yang menonton bersamaan
+
 const COOKIE = 'bot_session';
 const readToken = (req) => req.headers.cookie?.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 
 /** publicHost: nama HTTPS dari Tailscale, satu-satunya alamat selain localhost yang dilayani. */
-export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL), telegram = new Telegram({}), backup = null, heartbeat = null, remote = null, publicHost = '' }) {
+export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL), telegram = new Telegram({}), backup = null, heartbeat = null, remote = null, publicHost = '', live = new LiveFeed({ symbols: () => engine.state.config.symbols }) }) {
   const snapshot = () => ({ ...engine.snapshot(), telegram: telegram.status(), backup: backup?.status() ?? { enabled: false }, heartbeat: heartbeat?.status() ?? { configured: false }, remote: remote?.status() ?? { enabled: false } });
   let backtesting = false;
+  let watching = 0;
   const actions = {
     config: (b) => engine.configure(b),
     start: () => engine.start(),
@@ -70,7 +75,7 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
       const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
       const isPublic = Boolean(publicHost) && host.toLowerCase() === publicHost;
       if (!isLocal && !isPublic) return send(403, { error: 'Akses ditolak' });
-      const { pathname } = new URL(req.url, 'http://localhost');
+      const { pathname, searchParams } = new URL(req.url, 'http://localhost');
       if (req.method === 'GET' && Object.hasOwn(FILES, pathname)) {
         const file = FILES[pathname];
         return send(200, readFileSync(join(ROOT, 'public', file)), TYPES[extname(file)]);
@@ -109,6 +114,24 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
         return session(await auth.change(b.current, b.next), SESSION_MS / 1000);
       }
       if (req.method === 'GET' && pathname === '/api/state') return send(200, snapshot());
+      if (req.method === 'GET' && pathname === '/api/minutes') {
+        const symbol = searchParams.get('symbol');
+        if (!engine.state.config.symbols.includes(symbol)) return send(400, { error: 'Koin tidak dikenal' });
+        const now = Date.now();
+        const rows = await market.klines(symbol, '1m', { limit: 61 });
+        return send(200, { symbol, points: rows.filter((c) => c.closeTime < now).map((c) => ({ t: c.closeTime, v: c.close })) });
+      }
+      if (req.method === 'GET' && pathname === '/api/live') {
+        if (watching >= LIVE_MAX) return send(429, { error: 'Terlalu banyak layar yang menonton harga langsung' });
+        watching += 1;
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff', 'X-Accel-Buffering': 'no' });
+        res.write('retry: 3000\n\n');
+        const unwatch = live.watch((update) => res.write(`data: ${JSON.stringify(update)}\n\n`));
+        // Aliran ikut berakhir kalau sesinya keluar atau kedaluwarsa.
+        const check = setInterval(() => { if (auth.check(token)) res.write(': ada\n\n'); else res.end(); }, LIVE_CHECK_MS);
+        res.on('close', () => { clearInterval(check); unwatch(); watching -= 1; });
+        return;
+      }
       if (req.method === 'GET' && pathname === '/api/export') {
         const cfg = engine.state.config;
         const day = new Date(Date.now() + cfg.tzOffsetMin * 60_000).toISOString().slice(0, 10);

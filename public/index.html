@@ -88,8 +88,18 @@
     </div>
 
     <div class="card full">
-      <h2 id="price-title">Harga</h2>
+      <div class="row price-head">
+        <h2 id="price-title">Harga</h2>
+        <div class="row">
+          <span class="tag" id="live-tag" hidden></span>
+          <div class="ranges" role="group" aria-label="Rentang grafik">
+            <button type="button" data-range="hour">1 jam</button>
+            <button type="button" data-range="candles">Candle</button>
+          </div>
+        </div>
+      </div>
       <div id="price-chart" class="chart"></div>
+      <p id="price-note" class="muted" hidden></p>
     </div>
     <div class="card full">
       <h2>Aktivitas</h2>

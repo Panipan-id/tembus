@@ -93,10 +93,10 @@ async function act(button, fn) {
 const NS = 'http://www.w3.org/2000/svg';
 const drawn = new Map();
 const resizer = new ResizeObserver((entries) => { for (const { target } of entries) lineChart(target, ...drawn.get(target)); });
-/** levels: garis datar berlabel { name, v, cls }. */
-function lineChart(box, points, format, emptyText, levels = []) {
+/** levels: garis datar berlabel { name, v, cls }. pulse: titik berdenyut di harga terakhir. */
+function lineChart(box, points, format, emptyText, levels = [], pulse = false) {
   const isNew = !drawn.has(box);
-  drawn.set(box, [points, format, emptyText, levels]);
+  drawn.set(box, [points, format, emptyText, levels, pulse]);
   if (isNew) resizer.observe(box);
   if (box.matches(':hover') && box.querySelector('.tip:not([hidden])')) return; // jangan ganggu saat pengguna membaca nilai
   if (points.length < 2) { box.replaceChildren(el('p', { className: 'muted', textContent: emptyText })); return; }
@@ -131,6 +131,10 @@ function lineChart(box, points, format, emptyText, levels = []) {
     svg.append(s('text', { class: 'level-name', x: m.l + 2, y: at }, `${l.name} ${format(l.v)}`));
     free = at + 14;
   }
+  if (pulse) {
+    const end = { cx: x(t1), cy: y(points.at(-1).v) };
+    svg.append(s('circle', { class: 'beat', r: 5, ...end }), s('circle', { class: 'now', r: 3.5, ...end }));
+  }
   const cross = s('line', { class: 'cross', y1: m.t, y2: h - m.b, visibility: 'hidden' });
   const dot = s('circle', { class: 'dot', r: 5, visibility: 'hidden' });
   svg.append(cross, dot);
@@ -161,7 +165,7 @@ function tradeTable(box, trades, empty) {
 }
 
 function render() {
-  const s = state, c = s.config;
+  const s = { ...state, coins: state.coins.map(withLive) }, c = s.config;
   const open = s.coins.filter((x) => x.position);
   const busy = s.coins.filter((x) => x.position || x.pending);
   const coin = s.coins.find((x) => x.symbol === picked) ?? busy[0] ?? s.coins[0];
@@ -199,9 +203,7 @@ function render() {
   $('panic').hidden = !busy.length;
   $('config').hidden = !$('panic').hidden;
   set('start', false); set('stop', false); set('panic', false);
-  $('price-title').textContent = coin.price ? `Harga ${coin.symbol}: ${priceText(coin.price)}` : `Harga ${coin.symbol}`;
-  const live = coin.candles.length && coin.price ? [...coin.candles, { t: Date.now(), v: coin.price }] : coin.candles;
-  lineChart($('price-chart'), live, priceText, 'Grafik muncul setelah bot dijalankan.', chartLevels(coin));
+  renderPrice(coin, c);
 
   list($('position'), p ? [
     ['Jumlah', String(Number(p.qty.toFixed(8)))], ['Harga masuk', priceText(p.price)], ['Nominal', money(`${num(p.cost)} USDT`)],
@@ -249,6 +251,97 @@ function render() {
   if (!$('save').dataset.busy) $('save').disabled = locked;
   if (!dirty) fillForm(c);
 }
+
+// ---------- Harga langsung ----------
+const HOUR = 3_600_000;
+const LIVE_STALE_MS = 6000; // lebih lama dari ini, kembali memakai harga dari bot
+const NEAR = 0.01; // di tampilan 1 jam, garis yang lebih jauh dari 1% membuat gerakan harga jadi rata
+let range = localStorage.getItem('rentang') === 'hour' ? 'hour' : 'candles';
+let stream = null;
+let ticks = []; // { t, prices } per detik sejak tersambung
+let lastTick = 0; // memakai jam perangkat ini
+let minutes = null; // { symbol, points } riwayat 1 menit sebelum tick pertama
+let shown = null; // koin yang sedang digambar
+
+const isLive = () => Date.now() - lastTick < LIVE_STALE_MS;
+/** Hanya mengganti harga yang ditampilkan. Hasil posisi dan stop tetap dari bot. */
+function withLive(coin) {
+  const price = isLive() ? ticks.at(-1)?.prices[coin.symbol] : null;
+  if (!price) return coin;
+  const signal = coin.signal && { ...coin.signal, buyPct: (coin.signal.buy / price - 1) * 100, sellPct: (coin.signal.sell / price - 1) * 100 };
+  return { ...coin, price, signal };
+}
+
+async function loadMinutes(symbol) {
+  if (minutes?.symbol === symbol) return;
+  const mine = minutes = { symbol, points: [] };
+  try {
+    mine.points = (await api(`minutes?symbol=${symbol}`)).points;
+    if (minutes === mine && state) render();
+  } catch {
+    setTimeout(() => { if (minutes === mine) minutes = null; }, 5000); // dicoba lagi saat digambar berikutnya
+  }
+}
+function hourPoints(symbol) {
+  const recent = ticks.filter((x) => x.prices[symbol]).map((x) => ({ t: x.t, v: x.prices[symbol] }));
+  const old = minutes?.symbol === symbol ? minutes.points : [];
+  const all = [...old.filter((x) => !recent.length || x.t < recent[0].t), ...recent];
+  return all.filter((x) => x.t > all.at(-1).t - HOUR);
+}
+
+function renderPrice(coin, cfg) {
+  shown = coin.symbol;
+  $('price-title').textContent = coin.price ? `Harga ${coin.symbol}: ${priceText(coin.price)}` : `Harga ${coin.symbol}`;
+  $('live-tag').hidden = !coin.price;
+  $('live-tag').className = `tag ${isLive() ? 'on' : ''}`;
+  $('live-tag').textContent = isLive() ? 'Langsung' : 'Menyambung';
+  for (const b of document.querySelectorAll('[data-range]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.range === range));
+    if (b.dataset.range === 'candles') b.textContent = `Candle ${cfg.interval}`;
+  }
+  const levels = chartLevels(coin);
+  let points, near = levels;
+  if (range === 'hour') {
+    loadMinutes(coin.symbol);
+    points = hourPoints(coin.symbol);
+    near = levels.filter((l) => coin.price && Math.abs(l.v / coin.price - 1) <= NEAR);
+  } else points = coin.candles.length && coin.price ? [...coin.candles, { t: Date.now(), v: coin.price }] : coin.candles;
+  const far = levels.filter((l) => !near.includes(l) && coin.price);
+  $('price-note').hidden = !far.length;
+  $('price-note').textContent = far.length ? `Di luar tampilan ini: ${far.map((l) => `${l.name} ${priceText(l.v)} (${num(Math.abs(l.v / coin.price - 1) * 100)}% ${l.v > coin.price ? 'di atas' : 'di bawah'} harga)`).join(', ')}.` : '';
+  lineChart($('price-chart'), points, priceText, range === 'hour' ? 'Memuat harga 1 jam terakhir.' : 'Grafik muncul setelah bot dijalankan.', near, isLive());
+}
+
+/** Tersambung hanya saat halaman terlihat dan sudah masuk, supaya hemat data dan baterai. */
+function syncStream() {
+  const want = !document.hidden && Boolean(state) && !authMode;
+  if (!want) { stream?.close(); stream = null; return; }
+  if (stream && stream.readyState !== EventSource.CLOSED) return;
+  ticks = [];
+  minutes = null;
+  const mine = stream = new EventSource('/api/live');
+  // Setelah putus ada jeda yang tidak terekam, jadi riwayat menitnya dimuat ulang.
+  mine.onopen = () => { ticks = []; minutes = null; };
+  mine.onmessage = (e) => {
+    if (mine !== stream || !state) return;
+    const tick = JSON.parse(e.data);
+    lastTick = Date.now();
+    ticks.push(tick);
+    if (ticks[0].t < tick.t - HOUR) ticks.shift();
+    if (document.body.dataset.tab === 'dashboard') drawLive();
+  };
+}
+function drawLive() {
+  const coins = state.coins.map(withLive);
+  const coin = coins.find((x) => x.symbol === shown);
+  if (!coin) return;
+  renderCoins(coins, coin);
+  renderPrice(coin, state.config);
+}
+for (const b of document.querySelectorAll('[data-range]')) {
+  b.onclick = () => { range = b.dataset.range; localStorage.setItem('rentang', range); if (state) render(); };
+}
+document.addEventListener('visibilitychange', syncStream);
 
 function chartLevels({ position: p, signal: g }) {
   if (!p) return g ? [{ name: 'Batas beli', v: g.buy, cls: 'up' }] : [];
@@ -483,6 +576,7 @@ async function poll() {
       if (!authMode) document.body.classList.remove('locked');
     }
   }
+  syncStream();
   if (offline) $('server').textContent = 'Terputus';
   showAlert(offline);
   setTimeout(poll, 2000);
