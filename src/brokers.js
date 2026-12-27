@@ -33,10 +33,14 @@ export class PaperBroker {
   async lookup() { return null; }
 }
 
-/** Binance Spot Testnet: order sungguhan di bursa uji, uangnya virtual. */
+/**
+ * Binance Spot Testnet: order sungguhan di bursa uji, uangnya virtual.
+ * Candle untuk sinyal diambil dari pasar asli, karena riwayat Testnet terhapus setiap reset dan
+ * sering lebih pendek dari yang dibutuhkan filter tren. `market` hanya data publik, tanpa API key.
+ */
 export class TestnetBroker {
-  constructor(cfg, env = process.env, client) {
-    this.cfg = cfg;
+  constructor(cfg, env = process.env, client, market = new BinanceClient(MARKET_URL)) {
+    Object.assign(this, { cfg, market });
     const key = env.BINANCE_TESTNET_API_KEY?.trim();
     const secret = env.BINANCE_TESTNET_API_SECRET?.trim();
     if (!client && (!key || !secret)) throw new Error('API key Testnet belum diisi di file .env');
@@ -50,7 +54,7 @@ export class TestnetBroker {
   }
   now() { return Date.now() + this.client.offset; }
   price() { return this.client.price(this.cfg.symbol); }
-  klines(limit) { return this.client.klines(this.cfg.symbol, this.cfg.interval, { limit }); }
+  klines(limit) { return this.market.klines(this.cfg.symbol, this.cfg.interval, { limit }); }
   async balance() {
     const acc = await this.client.request('GET', '/api/v3/account', { omitZeroBalances: 'true' }, true);
     return Number(acc.balances.find((b) => b.asset === 'USDT')?.free ?? 0);

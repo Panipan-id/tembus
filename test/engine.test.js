@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { ApiError, BinanceClient, TESTNET_URL } from '../src/binance.js';
+import { ApiError, BinanceClient, MARKET_URL, TESTNET_URL } from '../src/binance.js';
 import { TestnetBroker } from '../src/brokers.js';
 import { DEFAULTS } from '../src/config.js';
 import { Engine } from '../src/engine.js';
@@ -224,4 +224,25 @@ test('gangguan dikabarkan sekali, lalu kabar pulih sekali', async () => {
   await engine.loop(); await engine.loop();
   assert.equal(sent.filter((m) => m.includes('GANGGUAN') && m.includes('posisi terbuka')).length, 1);
   assert.equal(sent.filter((m) => m.includes('pulih')).length, 1);
+});
+
+test('Testnet: candle dari pasar asli tanpa API key, harga dan order tetap ke Testnet', async () => {
+  const seen = [];
+  const fetchFn = async (url, opt) => {
+    const u = new URL(url);
+    seen.push({ host: u.host, path: u.pathname, signed: u.searchParams.has('signature'), key: opt.headers['X-MBX-APIKEY'] });
+    const body = u.pathname.endsWith('klines') ? [[1, '1', '3', '1', '2', '9', 2]]
+      : u.pathname.endsWith('price') ? { price: '2' } : { executedQty: '1', cummulativeQuoteQty: '2', fills: [] };
+    return new Response(JSON.stringify(body));
+  };
+  const b = new TestnetBroker({ ...DEFAULTS, symbol: 'BTCUSDT' }, {}, new BinanceClient(TESTNET_URL, { key: 'k', secret: 's', fetchFn }), new BinanceClient(MARKET_URL, { fetchFn }));
+  b.rules = { step: 0.00001, base: 'BTC' };
+  assert.equal((await b.klines(1))[0].close, 2);
+  await b.price();
+  await b.order({ clientId: 'x', side: 'buy', quote: 50 });
+  assert.deepEqual(seen, [
+    { host: 'data-api.binance.vision', path: '/api/v3/klines', signed: false, key: undefined },
+    { host: 'testnet.binance.vision', path: '/api/v3/ticker/price', signed: false, key: undefined },
+    { host: 'testnet.binance.vision', path: '/api/v3/order', signed: true, key: 'k' },
+  ]);
 });

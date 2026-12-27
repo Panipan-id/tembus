@@ -175,6 +175,7 @@ Kesimpulan: kerugiannya jauh lebih kecil daripada aturan lama (460 hari terakhir
 - **Mode simulasi: stop loss hanya dijaga bot.** Kalau komputer mati atau tidur, stop loss tidak bekerja.
 - Harga dicek setiap sekitar 3 detik, jadi harga keluar bisa meleset dari batas saat pasar bergerak cepat.
 - **Hentikan** menghentikan entry baru dan tetap menjaga posisi. **Tutup semua posisi** langsung menjual semua posisi.
+- **Mode Testnet: sinyal dihitung dari candle pasar asli Binance**, karena riwayat Testnet terhapus setiap reset. Order, saldo, dan pengecekan stop loss tetap memakai Testnet, jadi harga belinya bisa sedikit berbeda dari harga sinyal.
 - Testnet direset berkala oleh Binance. Kalau asetnya hilang, pakai tombol **Hapus catatan posisi**.
 - Dashboard hanya melayani komputer ini, ditambah satu alamat Tailscale kalau `PUBLIC_HOST` diisi.
 - Backtest Signal paling akurat kalau jam sinyal sejajar dengan batas candle.
