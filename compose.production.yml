@@ -1,0 +1,37 @@
+services:
+  tembus:
+    build: .
+    image: serfia/tembus:local
+    container_name: tembus
+    env_file: .env
+    environment:
+      LISTEN_HOST: 0.0.0.0
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+      TZ: Asia/Jakarta
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+    networks:
+      - dokploy-network
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+networks:
+  dokploy-network:
+    external: true

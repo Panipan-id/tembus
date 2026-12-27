@@ -148,7 +148,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   });
   // Posisi baru dipulihkan setelah port didapat, supaya dua proses tidak menjaga posisi yang sama.
-  app.listen(port, '127.0.0.1', () => {
+  app.listen(port, process.env.LISTEN_HOST || '127.0.0.1', () => {
     console.log(`Dashboard: http://localhost:${port}`);
     engine.restore().finally(() => remote.start()); // perintah menunggu posisi lama dipulihkan
     backup.start();
