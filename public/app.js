@@ -10,6 +10,7 @@ const priceText = (v) => num(v, v >= 1000 ? 2 : v >= 1 ? 4 : 8);
 const signed = (v) => (v == null ? '-' : `${v >= 0 ? '+' : ''}${num(v)}`);
 let hidden = localStorage.getItem('hideMoney') === '1';
 const money = (text) => (hidden ? '••••••' : text);
+const pairName = (symbol) => symbol.replace(/USDT$/, '/USDT');
 const tone = (v) => (v == null || v === 0 ? '' : v > 0 ? 'good' : 'bad');
 const dateText = (t) => new Date(t + tzOffset * 60_000).toLocaleDateString('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const when = (t) => new Date(t + tzOffset * 60_000).toLocaleString('id-ID', { timeZone: 'UTC', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -93,7 +94,7 @@ async function act(button, fn) {
 const NS = 'http://www.w3.org/2000/svg';
 const drawn = new Map();
 const resizer = new ResizeObserver((entries) => { for (const { target } of entries) lineChart(target, ...drawn.get(target)); });
-/** levels: garis datar berlabel { name, v, cls }. pulse: titik berdenyut di harga terakhir. */
+/** levels: garis datar berlabel { name, v, cls, zone }; zone mewarnai daerah di atas garis. pulse: titik berdenyut di harga terakhir. */
 function lineChart(box, points, format, emptyText, levels = [], pulse = false) {
   const isNew = !drawn.has(box);
   drawn.set(box, [points, format, emptyText, levels, pulse]);
@@ -112,16 +113,27 @@ function lineChart(box, points, format, emptyText, levels = [], pulse = false) {
   const all = [...points, ...levels].map((p) => p.v);
   let lo = Math.min(...all), hi = Math.max(...all);
   if (lo === hi) { const pad = Math.abs(lo) * 0.01 || 1; lo -= pad; hi += pad; }
+  const zone = levels.find((l) => l.zone);
+  if (zone) hi = Math.max(hi, zone.v + (hi - lo) * 0.14); // sisakan ruang supaya daerahnya terlihat
   const t0 = points[0].t, t1 = points.at(-1).t;
   const x = (t) => m.l + ((t - t0) / (t1 - t0)) * (w - m.l - m.r);
   const y = (v) => m.t + ((hi - v) / (hi - lo)) * (h - m.t - m.b);
   const label = t1 - t0 > 60 * 86_400_000 ? dateText : when;
   const svg = s('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': `Grafik garis dari ${format(points[0].v)} ke ${format(points.at(-1).v)}${levels.map((l) => `, ${l.name} ${format(l.v)}`).join('')}` });
+  const fade = s('linearGradient', { id: `fade-${box.id}`, x1: 0, y1: 0, x2: 0, y2: 1 });
+  fade.append(s('stop', { offset: 0, class: 'fade-top' }), s('stop', { offset: 1, class: 'fade-end' }));
+  const hue = s('linearGradient', { id: `hue-${box.id}`, gradientUnits: 'userSpaceOnUse', x1: m.l, y1: 0, x2: w - m.r, y2: 0 });
+  hue.append(s('stop', { offset: 0, class: 'hue-a' }), s('stop', { offset: 1, class: 'hue-b' }));
+  const defs = s('defs', {});
+  defs.append(fade, hue);
+  svg.append(defs);
+  if (zone) svg.append(s('rect', { class: 'zone', x: m.l, y: m.t, width: w - m.r - m.l, height: Math.max(0, y(zone.v) - m.t) }));
   for (const v of [hi, (hi + lo) / 2, lo]) {
     svg.append(s('line', { class: 'grid', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: w - m.r + 8, y: y(v) + 4 }, format(v)));
   }
   svg.append(s('text', { x: m.l, y: h - 5 }, label(t0)), s('text', { x: w - m.r, y: h - 5, 'text-anchor': 'end' }, label(t1)));
-  svg.append(s('path', { class: 'line', d: points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('') }));
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+  svg.append(s('path', { d: `${path}V${h - m.b}H${m.l}Z`, fill: `url(#fade-${box.id})` }), s('path', { class: 'line', d: path, stroke: `url(#hue-${box.id})` }));
   // Label di atas garisnya, atau di bawah kalau tempatnya terpakai.
   let free = m.t + 12;
   for (const l of [...levels].sort((a, b) => b.v - a.v)) {
@@ -175,7 +187,8 @@ function render() {
   const mode = c.mode === 'paper' ? 'Simulasi' : 'Testnet';
   const active = s.status !== 'stopped';
   const pnl = s.risk.dayPnl;
-  $('profit-card').className = `card profit ${pnl < 0 ? 'down' : 'up'}`;
+  $('profit-card').className = `card profit ${pnl < 0 ? 'down' : pnl > 0 ? 'up' : ''}`;
+  $('bot-card').className = `card bot ${!active ? 'off' : s.error ? 'trouble' : ''}`;
   $('mode-tag').textContent = mode;
   $('profit').textContent = money(signed(pnl));
   $('status').textContent = { running: 'Berjalan', draining: 'Menunggu keluar', stopped: 'Berhenti' }[s.status];
@@ -186,10 +199,10 @@ function render() {
   $('note').textContent = active ? s.note || 'Menyiapkan bot' : 'Tekan Mulai bot untuk menjalankan';
   $('since').textContent = s.startedAt ? `Mulai pada ${when(s.startedAt)}` : '';
 
-  $('bid-card').className = `card bid ${p ? 'open' : ''}`;
+  $('bid-card').className = `card third bid ${p ? 'open' : ''}`;
   $('bid-tag').textContent = `${open.length} dari ${s.coins.length} terbuka`;
   renderCoins(s.coins, coin);
-  $('bid-symbol').textContent = `${coin.symbol}, candle ${c.interval}`;
+  $('bid-symbol').textContent = `${p ? 'Posisi' : 'Sinyal'} ${pairName(coin.symbol)}`;
   $('bid-tags').replaceChildren(...['Auto', `K${p ? p.step : s.risk.step}`, ...(p ? ['Beli'] : []), mode, strategy].map((t) => el('span', { className: 'tag', textContent: t })));
 
   const total = s.today.wins + s.today.losses;
@@ -261,6 +274,7 @@ let stream = null;
 let ticks = []; // { t, prices } per detik sejak tersambung
 let lastTick = 0; // memakai jam perangkat ini
 let minutes = null; // { symbol, points } riwayat 1 menit sebelum tick pertama
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let shown = null; // koin yang sedang digambar
 
 const isLive = () => Date.now() - lastTick < LIVE_STALE_MS;
@@ -291,7 +305,20 @@ function hourPoints(symbol) {
 
 function renderPrice(coin, cfg) {
   shown = coin.symbol;
-  $('price-title').textContent = coin.price ? `Harga ${coin.symbol}: ${priceText(coin.price)}` : `Harga ${coin.symbol}`;
+  $('price-title').textContent = `Harga ${pairName(coin.symbol)}`;
+  const now = $('price-now');
+  const before = Number(now.dataset.v);
+  // Berkedip hijau atau merah saat harga koin yang sama berubah, lalu kembali netral supaya tidak terbaca sebagai untung atau rugi.
+  if (now.dataset.symbol === coin.symbol && coin.price && before && coin.price !== before && !calm.matches) {
+    now.animate([{ color: getComputedStyle(document.documentElement).getPropertyValue(coin.price > before ? '--good' : '--bad') }, {}], 900);
+  }
+  now.dataset.symbol = coin.symbol;
+  now.dataset.v = coin.price ?? '';
+  now.textContent = coin.price ? priceText(coin.price) : 'Harga belum dimuat';
+  const { position: held, signal: sig } = coin;
+  $('price-gap').textContent = held ? (held.pnl == null ? '' : `Hasil berjalan ${money(`${signed(held.pnl)} USDT`)}, stop di ${priceText(held.stop)}`)
+    : !sig ? '' : sig.buyPct >= 0 ? `Naik ${num(sig.buyPct)}% lagi untuk menembus batas beli` : 'Sudah menembus batas beli, menunggu candle tutup';
+  $('price-gap').className = held ? tone(held.pnl) : sig?.buyPct < 0 ? 'good' : '';
   $('live-tag').hidden = !coin.price;
   $('live-tag').className = `tag ${isLive() ? 'on' : ''}`;
   $('live-tag').textContent = isLive() ? 'Langsung' : 'Menyambung';
@@ -344,7 +371,7 @@ for (const b of document.querySelectorAll('[data-range]')) {
 document.addEventListener('visibilitychange', syncStream);
 
 function chartLevels({ position: p, signal: g }) {
-  if (!p) return g ? [{ name: 'Batas beli', v: g.buy, cls: 'up' }] : [];
+  if (!p) return g ? [{ name: 'Batas beli', v: g.buy, cls: 'up', zone: true }] : [];
   return [
     { name: 'Harga masuk', v: p.price, cls: '' }, { name: 'Stop', v: p.stop, cls: 'down' },
     ...(p.takeProfit ? [{ name: 'Take profit', v: p.takeProfit, cls: 'up' }] : []),
@@ -370,6 +397,7 @@ function signalRows(s, { signal: g }) {
   ];
 }
 
+const METER_SPAN = 10; // persen
 /** Baris dibuat sekali lalu diisi ulang, supaya fokus dan ketukan tidak hilang setiap 2 detik. */
 function renderCoins(coins, chosen) {
   const box = $('coins');
@@ -377,17 +405,22 @@ function renderCoins(coins, chosen) {
   if (box.dataset.key !== key) {
     box.dataset.key = key;
     box.replaceChildren(...coins.map((x) => {
-      const row = el('button', { type: 'button' }, el('b', { textContent: x.symbol }), el('b'), el('span', { className: 'muted' }), el('span', { className: 'muted' }));
+      const row = el('button', { type: 'button' }, el('b', { textContent: x.symbol.replace(/USDT$/, '') }), el('b'), el('span', { className: 'price' }), el('span', { className: 'meter' }, el('i')), el('span', { className: 'muted' }));
       row.onclick = () => { picked = x.symbol; render(); };
       return row;
     }));
   }
+  $('coins-note').hidden = !coins.some((x) => x.signal && !x.position);
   coins.forEach((x, i) => {
     const row = box.children[i];
-    const [, result, price, status] = row.children;
+    const [, result, price, meter, status] = row.children;
     row.setAttribute('aria-pressed', String(x === chosen));
-    result.textContent = x.position ? money(`${signed(x.position.pnl)} USDT`) : '';
+    result.textContent = x.position ? money(signed(x.position.pnl)) : '';
     result.className = tone(x.position?.pnl);
+    // 0% di 10% atau lebih di bawah batas beli, penuh saat menyentuhnya. Posisi terbuka selalu penuh.
+    const near = x.position ? 1 : x.signal ? Math.min(1, Math.max(0, 1 - x.signal.buyPct / METER_SPAN)) : 0;
+    meter.firstChild.style.width = `${near * 100}%`;
+    row.dataset.open = x.position ? '1' : '';
     price.textContent = x.price ? priceText(x.price) : 'Harga belum dimuat';
     status.textContent = x.pending ? 'Mengirim order' : x.position ? 'Terbuka' : !x.signal ? 'Kosong' : x.signal.buyPct >= 0 ? `Perlu naik ${num(x.signal.buyPct)}%` : 'Menunggu candle tutup';
   });

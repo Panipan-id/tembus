@@ -18,8 +18,8 @@ import { WeeklyReport } from './weekly.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = { '/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/manifest.webmanifest': 'manifest.webmanifest',
-  ...Object.fromEntries(['logo.png', 'icon.svg', 'icon-180.png', 'icon-512.png'].map((f) => [`/brand/${f}`, `brand/${f}`])) };
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+  ...Object.fromEntries(['logo.png', 'icon.svg', 'icon-180.png', 'icon-512.png', 'archivo.woff2'].map((f) => [`/brand/${f}`, `brand/${f}`])) };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 
 async function readJson(req) {
   let raw = '';
@@ -65,7 +65,7 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
     const send = (status, body, type = 'application/json', headers = {}) => {
       res.writeHead(status, {
         ...headers,
-        'Content-Type': /png|spreadsheet/.test(type) ? type : `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Type': /png|woff2|spreadsheet/.test(type) ? type : `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
       });
       res.end(type === 'application/json' ? JSON.stringify(body) : body);

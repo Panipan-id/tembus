@@ -26,71 +26,36 @@
 </div>
 <header>
   <img class="logo" src="/brand/icon.svg" width="44" height="44" alt="Tembus">
-  <div>
+  <div class="hello">
     <h1 id="greeting">Tembus</h1>
     <p id="subtitle" class="muted"></p>
   </div>
+  <span class="tag" id="mode-tag"></span>
+  <nav role="tablist" aria-label="Halaman">
+    <button role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l8-8 8 8M6 10v10h12V10"/></svg>Dashboard</button>
+    <button role="tab" data-tab="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M4 12a8 8 0 1 0 3-6M4 4v4h4"/></svg>Riwayat</button>
+    <button role="tab" data-tab="backtest" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16M8 16l4-5 3 2 5-7"/></svg>Backtest</button>
+    <button role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></svg>Pengaturan</button>
+  </nav>
 </header>
-
-<nav role="tablist" aria-label="Halaman">
-  <button role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l8-8 8 8M6 10v10h12V10"/></svg>Dashboard</button>
-  <button role="tab" data-tab="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M4 12a8 8 0 1 0 3-6M4 4v4h4"/></svg>Riwayat</button>
-  <button role="tab" data-tab="backtest" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16M8 16l4-5 3 2 5-7"/></svg>Backtest</button>
-  <button role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></svg>Pengaturan</button>
-</nav>
 
 <div id="alert" class="alert" role="alert" hidden></div>
 
 <main>
   <section data-page="dashboard" class="dash">
-    <div class="card profit" id="profit-card">
-      <div class="row">
-        <span class="label">Profit hari ini</span>
-        <span class="row"><span class="tag" id="mode-tag"></span>
-        <button id="eye" class="icon" aria-pressed="false" aria-label="Sembunyikan nominal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
-      </div>
-      <p class="big"><span id="profit"></span> <small>USDT</small></p>
-      <div class="pair">
-        <div><span class="muted">Status</span><b id="status"></b></div>
-        <div><span class="muted">Server</span><b id="server"></b></div>
-      </div>
-      <div class="row target"><span id="target" class="muted"></span><button id="edit-target">Ubah target</button></div>
-    </div>
-
-    <div class="card">
-      <div class="row"><h2>Runtime</h2><span class="tag" id="run-tag"></span></div>
-      <p id="note" class="muted"></p>
-      <div class="pair boxes">
-        <div><span class="muted">Jam sekarang</span><b id="clock"></b></div>
-        <div><span class="muted">Durasi berjalan</span><b id="duration"></b></div>
-      </div>
-      <p id="since" class="muted"></p>
-    </div>
-
-    <div class="card bid" id="bid-card">
-      <div class="row"><h2>Posisi berjalan</h2><span class="tag" id="bid-tag"></span></div>
+    <div class="watch">
       <div id="coins" class="coins"></div>
-      <p id="bid-symbol" class="label"></p>
-      <div class="tags" id="bid-tags"></div>
-      <dl id="position"></dl>
-      <button id="forget" hidden>Hapus catatan posisi</button>
+      <p id="coins-note" class="muted">Batang penuh berarti harga menyentuh batas beli. Kosong berarti masih 10% atau lebih di bawahnya.</p>
     </div>
 
-    <div class="card">
-      <h2>Performa hari ini</h2>
-      <div class="pair boxes three">
-        <div><span class="muted">Menang</span><b id="wins" class="good"></b></div>
-        <div><span class="muted">Kalah</span><b id="losses" class="bad"></b></div>
-        <div><span class="muted">Rasio menang</span><b id="rate"></b></div>
-      </div>
-      <dl id="risk"></dl>
-      <button id="reset-risk">Reset step dan rugi beruntun</button>
-    </div>
-
-    <div class="card full">
-      <div class="row price-head">
-        <h2 id="price-title">Harga</h2>
-        <div class="row">
+    <div class="card hero">
+      <div class="price-head">
+        <div>
+          <h2 id="price-title">Harga</h2>
+          <p id="price-now"></p>
+          <p id="price-gap"></p>
+        </div>
+        <div class="price-tools">
           <span class="tag" id="live-tag" hidden></span>
           <div class="ranges" role="group" aria-label="Rentang grafik">
             <button type="button" data-range="hour">1 jam</button>
@@ -101,15 +66,57 @@
       <div id="price-chart" class="chart"></div>
       <p id="price-note" class="muted" hidden></p>
     </div>
-    <div class="card full">
+
+    <div class="side">
+      <div class="card profit" id="profit-card">
+        <div class="row">
+          <h2>Profit hari ini</h2>
+          <button id="eye" class="icon" aria-pressed="false" aria-label="Sembunyikan nominal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+        <p class="big"><span id="profit"></span> <small>USDT</small></p>
+        <div class="score">
+          <div><b id="wins"></b><span class="muted">Menang</span></div>
+          <div><b id="losses"></b><span class="muted">Kalah</span></div>
+          <div><b id="rate"></b><span class="muted">Rasio menang</span></div>
+        </div>
+        <div class="row target"><span id="target" class="muted"></span><button id="edit-target" class="small">Ubah target</button></div>
+      </div>
+
+      <div class="card bot" id="bot-card">
+        <div class="row"><h2>Bot</h2><span class="tag" id="run-tag"></span></div>
+        <p class="state"><i aria-hidden="true"></i><b id="status"></b></p>
+        <p id="note" class="muted"></p>
+        <dl>
+          <dt>Server</dt><dd id="server"></dd>
+          <dt>Durasi berjalan</dt><dd id="duration"></dd>
+          <dt>Jam sekarang</dt><dd id="clock"></dd>
+        </dl>
+        <p id="since" class="muted"></p>
+        <div class="actions">
+          <button id="config">Konfigurasi</button>
+          <button id="start" class="primary">Mulai bot</button>
+          <button id="stop" class="stop">Hentikan</button>
+          <button id="panic" class="danger">Tutup semua posisi</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card third bid" id="bid-card">
+      <div class="row"><h2 id="bid-symbol"></h2><span class="tag" id="bid-tag"></span></div>
+      <div class="tags" id="bid-tags"></div>
+      <dl id="position"></dl>
+      <button id="forget" hidden>Hapus catatan posisi</button>
+    </div>
+
+    <div class="card third">
+      <h2>Saldo dan risiko</h2>
+      <dl id="risk"></dl>
+      <button id="reset-risk" class="small">Reset step dan rugi beruntun</button>
+    </div>
+
+    <div class="card third last">
       <h2>Aktivitas</h2>
       <ul id="logs"></ul>
-    </div>
-    <div class="actions">
-      <button id="config">Konfigurasi</button>
-      <button id="start" class="primary">Mulai bot</button>
-      <button id="stop" class="stop">Hentikan</button>
-      <button id="panic" class="danger">Tutup semua posisi</button>
     </div>
   </section>
 
