@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const form = $('form');
+const NS = 'http://www.w3.org/2000/svg';
 let state = null;
 let dirty = false;
 let picked = null; // koin yang dipilih di dashboard
@@ -69,6 +70,76 @@ $('auth-form').onsubmit = async (e) => {
   } catch (err) { $('auth-error').textContent = err.message; } finally { $('auth-go').disabled = false; }
 };
 
+// ---------- Profil ----------
+let me = null;
+let draftPhoto = '';
+function drawAvatar(box, { name, photo }) {
+  if (photo) { box.replaceChildren(el('img', { src: photo, alt: '' })); return; }
+  const initials = name.split(' ').filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');
+  if (initials) { box.textContent = initials; return; }
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const body = document.createElementNS(NS, 'path');
+  body.setAttribute('d', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6');
+  svg.append(body);
+  box.replaceChildren(svg);
+}
+function useProfile(next) {
+  me = next;
+  drawAvatar($('me'), me);
+  tickClock();
+}
+async function loadProfile() {
+  if (me) return;
+  me = { name: '', photo: '' }; // supaya tidak diminta berulang
+  try { useProfile(await api('profile')); } catch { me = null; }
+}
+function drawDraft() {
+  drawAvatar($('me-preview'), { name: $('me-name').value, photo: draftPhoto });
+  $('me-clear').hidden = !draftPhoto;
+}
+/** Dipotong persegi dari tengah dan dikecilkan di perangkat ini, jadi foto asli tidak pernah dikirim. */
+async function shrink(file) {
+  const side = 160;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const cut = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = el('canvas', { width: side, height: side });
+    canvas.getContext('2d').drawImage(img, (img.naturalWidth - cut) / 2, (img.naturalHeight - cut) / 2, cut, cut, 0, 0, side, side);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } catch { throw new Error('Foto tidak bisa dibuka. Coba file JPG atau PNG.'); } finally { URL.revokeObjectURL(url); }
+}
+$('me').onclick = $('me-open').onclick = () => {
+  if (!me) return;
+  $('me-name').value = me.name;
+  $('me-error').textContent = '';
+  draftPhoto = me.photo;
+  drawDraft();
+  $('me-dialog').showModal();
+};
+$('me-name').oninput = drawDraft;
+$('me-pick').onclick = () => $('me-file').click();
+$('me-file').onchange = async () => {
+  const [file] = $('me-file').files;
+  $('me-file').value = '';
+  if (!file) return;
+  $('me-error').textContent = '';
+  try { draftPhoto = await shrink(file); drawDraft(); } catch (e) { $('me-error').textContent = e.message; }
+};
+$('me-clear').onclick = () => { draftPhoto = ''; drawDraft(); };
+$('me-cancel').onclick = () => $('me-dialog').close();
+$('me-form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('me-save').disabled = true;
+  try {
+    useProfile(await api('profile', { name: $('me-name').value, photo: draftPhoto }));
+    $('me-dialog').close();
+  } catch (err) { $('me-error').textContent = err.message; } finally { $('me-save').disabled = false; }
+};
+
 let actionError = null;
 function showAlert(offline) {
   const msg = offline ?? actionError ?? state?.error;
@@ -91,7 +162,6 @@ async function act(button, fn) {
 }
 
 // ---------- Grafik garis ----------
-const NS = 'http://www.w3.org/2000/svg';
 const drawn = new Map();
 const resizer = new ResizeObserver((entries) => { for (const { target } of entries) lineChart(target, ...drawn.get(target)); });
 /** levels: garis datar berlabel { name, v, cls, zone }; zone mewarnai daerah di atas garis. pulse: titik berdenyut di harga terakhir. */
@@ -584,8 +654,15 @@ $('target-form').onsubmit = async (e) => {
 function tickClock() {
   const local = new Date(Date.now() + tzOffset * 60_000);
   const h = local.getUTCHours();
-  $('greeting').textContent = `Selamat ${h < 4 || h >= 18 ? 'malam' : h < 11 ? 'pagi' : h < 15 ? 'siang' : 'sore'}`;
-  $('subtitle').textContent = local.toLocaleDateString('id-ID', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+  const hello = `Selamat ${h < 4 || h >= 18 ? 'malam' : h < 11 ? 'pagi' : h < 15 ? 'siang' : 'sore'}`;
+  const date = local.toLocaleDateString('id-ID', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+  // Dengan nama: sapaan di bawah nama, tanggal menyusul kalau layarnya cukup lebar.
+  const key = [hello, date, me?.name].join('|');
+  if ($('greeting').dataset.key !== key) {
+    $('greeting').dataset.key = key;
+    $('greeting').textContent = me?.name || hello;
+    $('subtitle').replaceChildren(...(me?.name ? [hello, el('span', { className: 'date', textContent: `, ${date}` })] : [date]));
+  }
   $('clock').textContent = local.toISOString().slice(11, 19);
   const sec = state?.startedAt ? Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000)) : 0;
   $('duration').textContent = [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
@@ -610,6 +687,7 @@ async function poll() {
     }
   }
   syncStream();
+  if (state && !authMode) loadProfile();
   if (offline) $('server').textContent = 'Terputus';
   showAlert(offline);
   setTimeout(poll, 2000);

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['state.json', 'trades.jsonl']; // password dan .env sengaja tidak ikut
+const FILES = ['state.json', 'trades.jsonl', 'profile.json']; // password dan .env sengaja tidak ikut
 const KEEP = 30;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const BUNDLE = 'tembus-kode.bundle';
@@ -66,7 +66,7 @@ export function restoreData(dataDir, target, day, now = new Date()) {
       const text = f === 'state.json' ? JSON.stringify({ ...state, status: 'stopped', closeNow: false }, null, 2) : readFileSync(from);
       writeFileSync(join(dataDir, `${f}.tmp`), text, { mode: 0o600 });
       renameSync(join(dataDir, `${f}.tmp`), join(dataDir, f));
-    } else rmSync(join(dataDir, f), { force: true }); // salinannya sudah ada di `saved`
+    } else if (f !== 'profile.json') rmSync(join(dataDir, f), { force: true }); // salinannya sudah ada di `saved`
   }
   const open = Object.values(state.slots ?? {}).filter((s) => s.position || s.pending).map((s) => s.symbol);
   return { saved, open };

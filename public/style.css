@@ -77,6 +77,15 @@ header p { margin: 0; }
 .hello { flex: 1; min-width: 0; }
 h1 { font-stretch: 112%; font-weight: 700; line-height: 1.2; }
 .logo { width: 44px; height: 44px; }
+.hello > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; overflow: hidden; background: linear-gradient(135deg, var(--hue-a), var(--hue-b)); color: #06131a; font-weight: 750; font-size: 17px; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.big-avatar { width: 84px; height: 84px; font-size: 32px; } .big-avatar svg { width: 42px; height: 42px; }
+.me-photo { display: flex; align-items: center; gap: 16px; margin: 4px 0 16px; }
+.me-photo > div { display: flex; flex-wrap: wrap; gap: 8px; }
+#me-form .muted { margin: 8px 0 14px; } #me-error:empty { display: none; }
+@media (max-width: 679px) { header .logo, #subtitle .date { display: none; } #greeting { font-size: 20px; } }
 .brand { display: block; width: 240px; height: auto; margin: 0 auto 8px; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .row h2 { margin: 0; }

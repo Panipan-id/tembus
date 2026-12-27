@@ -11,6 +11,7 @@ import { Engine } from './engine.js';
 import { tradesXlsx } from './export.js';
 import { Heartbeat, isHealthy } from './heartbeat.js';
 import { LiveFeed } from './live.js';
+import { Profile } from './profile.js';
 import { Remote } from './remote.js';
 import { Telegram } from './telegram.js';
 import { Store } from './store.js';
@@ -37,7 +38,7 @@ const COOKIE = 'bot_session';
 const readToken = (req) => req.headers.cookie?.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 
 /** publicHost: nama HTTPS dari Tailscale, satu-satunya alamat selain localhost yang dilayani. */
-export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL), telegram = new Telegram({}), backup = null, heartbeat = null, remote = null, publicHost = '', live = new LiveFeed({ symbols: () => engine.state.config.symbols }) }) {
+export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL), telegram = new Telegram({}), backup = null, heartbeat = null, remote = null, profile = null, publicHost = '', live = new LiveFeed({ symbols: () => engine.state.config.symbols }) }) {
   const snapshot = () => ({ ...engine.snapshot(), telegram: telegram.status(), backup: backup?.status() ?? { enabled: false }, heartbeat: heartbeat?.status() ?? { configured: false }, remote: remote?.status() ?? { enabled: false } });
   let backtesting = false;
   let watching = 0;
@@ -48,6 +49,7 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
     panic: () => engine.panic(),
     'reset-risk': () => engine.resetRisk(),
     'profit-target': (b) => engine.setProfitTarget(b.value),
+    profile: (b) => profile.save(b),
     forget: (b) => engine.forgetPosition(b.symbol),
     'telegram-test': () => telegram.retrying(3, () => telegram.send('Tes berhasil. Notifikasi Tembus akan masuk ke chat ini.')),
     'telegram-chats': async () => ({ chats: await telegram.retrying(3, () => telegram.recentChats()) }),
@@ -66,7 +68,7 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
       res.writeHead(status, {
         ...headers,
         'Content-Type': /png|woff2|spreadsheet/.test(type) ? type : `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'",
       });
       res.end(type === 'application/json' ? JSON.stringify(body) : body);
     };
@@ -114,6 +116,7 @@ export function createApp({ engine, auth, market = new BinanceClient(MARKET_URL)
         return session(await auth.change(b.current, b.next), SESSION_MS / 1000);
       }
       if (req.method === 'GET' && pathname === '/api/state') return send(200, snapshot());
+      if (req.method === 'GET' && pathname === '/api/profile') return send(200, profile.read());
       if (req.method === 'GET' && pathname === '/api/minutes') {
         const symbol = searchParams.get('symbol');
         if (!engine.state.config.symbols.includes(symbol)) return send(400, { error: 'Koin tidak dikenal' });
@@ -165,7 +168,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const remote = new Remote({ telegram, engine, weekly, enabled: process.env.TELEGRAM_CONTROL?.trim().toLowerCase() !== 'off' });
   const heartbeat = new Heartbeat({ healthy: () => isHealthy({ status: engine.state.status, startedAt: engine.state.startedAt, lastOk: engine.lastOk }) });
   const backup = new DailyBackup({ dataDir: dir, target: backupDir(), notify: (text) => telegram.notify(`Tembus ${text}`) });
-  const app = createApp({ engine, auth: new Auth(dir), telegram, backup, heartbeat, remote, publicHost });
+  const app = createApp({ engine, auth: new Auth(dir), telegram, backup, heartbeat, remote, profile: new Profile(dir), publicHost });
   app.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} sudah dipakai. Mungkin bot sudah berjalan, termasuk lewat nyala otomatis. Cek http://localhost:${port}` : e.message);
     process.exit(1);

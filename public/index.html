@@ -26,6 +26,7 @@
 </div>
 <header>
   <img class="logo" src="/brand/icon.svg" width="44" height="44" alt="Tembus">
+  <button id="me" class="avatar" type="button" aria-label="Buka profil"></button>
   <div class="hello">
     <h1 id="greeting">Tembus</h1>
     <p id="subtitle" class="muted"></p>
@@ -123,7 +124,7 @@
   <section data-page="settings" hidden>
     <div class="card"><label>Warna tampilan<select id="theme"><option value="tembus">Tembus</option><option value="blue">Biru malam</option><option value="green">Hijau</option><option value="violet">Ungu</option><option value="graphite">Grafit</option></select></label></div>
     <div class="card">
-      <div class="row"><h2>Akun</h2><button id="logout">Keluar</button></div>
+      <div class="row"><h2>Akun</h2><div class="row"><button id="me-open">Ubah profil</button><button id="logout">Keluar</button></div></div>
       <details><summary>Ganti password</summary>
         <form id="pass-form" class="fields">
           <label>Password sekarang<input id="pass-now" type="password" autocomplete="current-password" required maxlength="200"></label>
@@ -236,6 +237,24 @@
     <div class="card"><div class="row"><h2>100 trade terakhir</h2><button id="export">Unduh Excel</button></div><p class="muted">File Excel berisi semua trade, dari mode Simulasi maupun Testnet.</p><div class="scroll" id="trades"></div></div>
   </section>
 </main>
+
+<dialog id="me-dialog">
+  <form id="me-form">
+    <h2>Profil</h2>
+    <div class="me-photo">
+      <span id="me-preview" class="avatar big-avatar" aria-hidden="true"></span>
+      <div>
+        <button type="button" id="me-pick" class="small">Pilih foto</button>
+        <button type="button" id="me-clear" class="small" hidden>Hapus foto</button>
+      </div>
+      <input id="me-file" type="file" accept="image/*" hidden aria-label="Foto profil">
+    </div>
+    <label>Nama<input id="me-name" maxlength="40" autocomplete="name" placeholder="Nama panggilan Anda"></label>
+    <p class="muted">Nama dan foto hanya tampil di dashboard ini.</p>
+    <p class="bad" id="me-error" role="alert"></p>
+    <div class="row"><button type="button" id="me-cancel">Batal</button><button class="primary" id="me-save">Simpan</button></div>
+  </form>
+</dialog>
 
 <dialog id="target-dialog">
   <form id="target-form">

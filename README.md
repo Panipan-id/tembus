@@ -184,6 +184,7 @@ Kesimpulan: kerugiannya jauh lebih kecil daripada aturan lama (460 hari terakhir
 
 - `src/strategies.js`, `src/risk.js`: aturan, dipakai bersama oleh bot dan backtest
 - `src/engine.js`: putaran bot, order, dan pemulihan setelah koneksi putus
+- `src/profile.js`: nama dan foto pemilik dashboard
 - `src/live.js`: harga pasar asli per detik untuk grafik dashboard, tidak dipakai untuk trading
 - `src/brokers.js`, `src/binance.js`: simulasi, Testnet, dan API Binance
 - `src/backtest.js`: uji historis
